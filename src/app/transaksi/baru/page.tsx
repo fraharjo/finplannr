@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
+import { Suspense } from 'react';
 import { NewTransactionView } from '@/components/transaksi/NewTransactionView';
 import { normalizeTransactionMode } from '@/lib/actions/transactions-rules';
 import { loadNewTransactionPageData } from '@/lib/finance/neraca-loader';
@@ -32,15 +33,16 @@ export default async function NewTransactionPage({
   const { data } = result;
 
   return (
-    <NewTransactionView
-      key={initialMode}
-      householdName={data.householdName}
-      initialMode={initialMode}
-      defaultTxDate={data.defaultTxDate}
-      initialWallets={data.wallets}
-      initialCreditCardDebtEntry={data.creditCardDebtEntry}
-      cashflowCategories={data.cashflowCategories}
-      cashflowEntries={data.cashflowEntries}
-    />
+    <Suspense fallback={null}>
+      <NewTransactionView
+        householdName={data.householdName}
+        initialMode={initialMode}
+        defaultTxDate={data.defaultTxDate}
+        initialWallets={data.wallets}
+        initialCreditCardDebtEntry={data.creditCardDebtEntry}
+        cashflowCategories={data.cashflowCategories}
+        cashflowEntries={data.cashflowEntries}
+      />
+    </Suspense>
   );
 }

@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { type FormEvent, useId, useMemo, useState } from 'react';
 import { AppShell } from '@/components/AppShell';
 import { AddWalletSheet } from '@/components/kekayaan/AddWalletSheet';
@@ -10,7 +11,10 @@ import type {
   CashflowEntryDTO,
 } from '@/lib/actions/entries-rules';
 import { recordTransaction } from '@/lib/actions/transactions';
-import type { TransactionFormMode } from '@/lib/actions/transactions-rules';
+import {
+  normalizeTransactionMode,
+  type TransactionFormMode,
+} from '@/lib/actions/transactions-rules';
 import {
   WALLET_TYPE_LABELS,
   type WalletDTO,
@@ -79,7 +83,11 @@ export function NewTransactionView({
   const dateInputId = useId();
   const errorId = useId();
 
-  const [mode, setMode] = useState<TransactionFormMode>(initialMode);
+  const searchParams = useSearchParams();
+  const urlMode = searchParams?.get('mode') ?? null;
+  const mode: TransactionFormMode =
+    urlMode !== null ? normalizeTransactionMode(urlMode) : initialMode;
+
   const [wallets, setWallets] = useState<WalletDTO[]>(initialWallets);
   const [ccEntry, setCcEntry] = useState<CashflowEntryDTO | null>(
     initialCreditCardDebtEntry,
@@ -176,7 +184,6 @@ export function NewTransactionView({
   }, [cashflowCategories, cashflowEntries, mode, manualKind]);
 
   function handleModeSwitch(nextMode: TransactionFormMode) {
-    setMode(nextMode);
     setErrorMessage(null);
     setSuccessMessage(null);
     if (typeof window !== 'undefined') {

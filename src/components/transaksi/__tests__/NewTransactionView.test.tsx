@@ -14,13 +14,19 @@ import type {
 } from '@/lib/actions/entries-rules';
 import type { WalletDTO } from '@/lib/actions/wallets-rules';
 
-const { recordTransactionMock, createWalletMock } = vi.hoisted(() => ({
-  recordTransactionMock: vi.fn(),
-  createWalletMock: vi.fn(),
-}));
+const { recordTransactionMock, createWalletMock, mockSearchParamsState } = vi.hoisted(
+  () => ({
+    recordTransactionMock: vi.fn(),
+    createWalletMock: vi.fn(),
+    mockSearchParamsState: {
+      current: new URLSearchParams(),
+    },
+  }),
+);
 
 vi.mock('next/navigation', () => ({
   usePathname: () => '/transaksi/baru',
+  useSearchParams: () => mockSearchParamsState.current,
 }));
 
 vi.mock('@/lib/actions/transactions', () => ({
@@ -104,6 +110,7 @@ const CASHFLOW_ENTRIES: CashflowEntryDTO[] = [
 describe('NewTransactionView', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockSearchParamsState.current = new URLSearchParams();
   });
 
   afterEach(() => {
@@ -303,10 +310,11 @@ describe('NewTransactionView', () => {
     expect(await screen.findByRole('status')).toBeTruthy();
   });
 
-  it('updates active mode tab when keyed by initialMode across route query transitions', () => {
+  it('derives mode from useSearchParams so switching tabs then navigating via Link updates mode without remounting', () => {
+    mockSearchParamsState.current = new URLSearchParams('mode=manual');
+
     const { rerender } = render(
       <NewTransactionView
-        key="manual"
         householdName="Keluarga Raharjo"
         initialMode="manual"
         defaultTxDate="2026-12-11"
@@ -321,11 +329,16 @@ describe('NewTransactionView', () => {
       screen.getByRole('tab', { name: 'Input Manual' }).getAttribute('aria-selected'),
     ).toBe('true');
 
+    // User clicks in-page Tarik Tunai tab (updates URL via history.replaceState + useSearchParams)
+    const replaceStateSpy = vi.spyOn(window.history, 'replaceState');
+    fireEvent.click(screen.getByRole('tab', { name: 'Tarik Tunai' }));
+    expect(replaceStateSpy).toHaveBeenCalled();
+
+    mockSearchParamsState.current = new URLSearchParams('mode=tarik-tunai');
     rerender(
       <NewTransactionView
-        key="tarik-tunai"
         householdName="Keluarga Raharjo"
-        initialMode="tarik-tunai"
+        initialMode="manual"
         defaultTxDate="2026-12-11"
         initialWallets={WALLETS}
         initialCreditCardDebtEntry={CC_ENTRY}
@@ -338,5 +351,27 @@ describe('NewTransactionView', () => {
       screen.getByRole('tab', { name: 'Tarik Tunai' }).getAttribute('aria-selected'),
     ).toBe('true');
     expect(screen.getByRole('button', { name: 'Catat Tarik Tunai' })).toBeTruthy();
+
+    // User then taps "Input manual" from AddTransactionSheet (<Link href="/transaksi/baru?mode=manual">)
+    // Even with the same initialMode="manual" prop and no remount, useSearchParams updates mode back to manual
+    mockSearchParamsState.current = new URLSearchParams('mode=manual');
+    rerender(
+      <NewTransactionView
+        householdName="Keluarga Raharjo"
+        initialMode="manual"
+        defaultTxDate="2026-12-11"
+        initialWallets={WALLETS}
+        initialCreditCardDebtEntry={CC_ENTRY}
+        cashflowCategories={CATEGORIES}
+        cashflowEntries={CASHFLOW_ENTRIES}
+      />,
+    );
+
+    expect(
+      screen.getByRole('tab', { name: 'Input Manual' }).getAttribute('aria-selected'),
+    ).toBe('true');
+    expect(screen.getByRole('button', { name: 'Simpan Pengeluaran' })).toBeTruthy();
+
+    replaceStateSpy.mockRestore();
   });
 });
