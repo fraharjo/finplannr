@@ -1,0 +1,173 @@
+export type HouseholdRole = 'owner' | 'member';
+
+export interface InviteTokenValidationResult {
+  valid: boolean;
+  normalized: string;
+  error?: string;
+}
+
+export type InvitationComputedStatus =
+  | 'valid'
+  | 'used'
+  | 'expired'
+  | 'not_found'
+  | 'already_in_household';
+
+export interface InvitationStateResult {
+  status: InvitationComputedStatus;
+  canAccept: boolean;
+  householdName: string | null;
+  expiresAt: string | null;
+  message: string;
+}
+
+export interface LeaveOrDeleteGuardResult {
+  allowed: boolean;
+  action: 'delete_household' | 'leave_only' | 'blocked_transfer_required';
+  error?: string;
+}
+
+const INVITE_TOKEN_REGEX = /^[A-Za-z0-9_-]{8,128}$/;
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+/**
+ * Validates that an invite token is non-empty and matches the URL-safe token format.
+ */
+export function validateInviteTokenFormat(rawToken: string): InviteTokenValidationResult {
+  const normalized = rawToken.trim();
+  if (!INVITE_TOKEN_REGEX.test(normalized)) {
+    return {
+      valid: false,
+      normalized,
+      error: 'Token undangan tidak valid.',
+    };
+  }
+
+  return {
+    valid: true,
+    normalized,
+  };
+}
+
+/**
+ * Validates UUID format for member user IDs passed to ownership transfer.
+ */
+export function isValidUuid(value: string): boolean {
+  return UUID_REGEX.test(value.trim());
+}
+
+/**
+ * Evaluates invitation eligibility and user-facing status message (F4).
+ */
+export function evaluateInvitationState(
+  invite: {
+    householdName: string | null;
+    status: string;
+    expiresAt: string | null;
+  },
+  currentUserHouseholdId: string | null,
+  nowMs: number = Date.now(),
+): InvitationStateResult {
+  if (invite.status === 'not_found') {
+    return {
+      status: 'not_found',
+      canAccept: false,
+      householdName: null,
+      expiresAt: null,
+      message: 'Tautan undangan tidak ditemukan atau sudah dibatalkan.',
+    };
+  }
+
+  if (invite.status === 'used') {
+    return {
+      status: 'used',
+      canAccept: false,
+      householdName: invite.householdName,
+      expiresAt: invite.expiresAt,
+      message: 'Tautan undangan ini sudah pernah digunakan.',
+    };
+  }
+
+  const expiresAtMs = invite.expiresAt ? Date.parse(invite.expiresAt) : Number.NaN;
+  const isExpiredByTime = Number.isFinite(expiresAtMs) && expiresAtMs <= nowMs;
+
+  if (invite.status === 'expired' || isExpiredByTime) {
+    return {
+      status: 'expired',
+      canAccept: false,
+      householdName: invite.householdName,
+      expiresAt: invite.expiresAt,
+      message: 'Tautan undangan sudah kedaluwarsa (berlaku 7 hari). Minta pasangan membuat tautan baru.',
+    };
+  }
+
+  if (currentUserHouseholdId) {
+    return {
+      status: 'already_in_household',
+      canAccept: false,
+      householdName: invite.householdName,
+      expiresAt: invite.expiresAt,
+      message:
+        'Akun Anda sudah tergabung dalam rumah tangga lain. Satu akun hanya dapat bergabung di satu rumah tangga.',
+    };
+  }
+
+  return {
+    status: 'valid',
+    canAccept: true,
+    householdName: invite.householdName,
+    expiresAt: invite.expiresAt,
+    message: 'Tautan undangan aktif dan siap digunakan.',
+  };
+}
+
+/**
+ * Enforces F7: an Owner cannot leave or delete their account while other members remain.
+ */
+export function checkCanLeaveOrDelete(params: {
+  role: HouseholdRole;
+  memberCount: number;
+}): LeaveOrDeleteGuardResult {
+  if (params.role === 'owner' && params.memberCount > 1) {
+    return {
+      allowed: false,
+      action: 'blocked_transfer_required',
+      error:
+        'Pindahkan peran Pemilik (Owner) ke anggota lain terlebih dahulu sebelum keluar atau menghapus akun.',
+    };
+  }
+
+  if (params.role === 'owner' && params.memberCount <= 1) {
+    return {
+      allowed: true,
+      action: 'delete_household',
+    };
+  }
+
+  return {
+    allowed: true,
+    action: 'leave_only',
+  };
+}
+
+/**
+ * Restricts post-auth redirect targets to safe app-relative paths.
+ */
+export function sanitizeRedirectPath(nextPath: string | null | undefined): string {
+  if (!nextPath || typeof nextPath !== 'string') {
+    return '/';
+  }
+
+  const trimmed = nextPath.trim();
+  if (!trimmed.startsWith('/')) {
+    return '/';
+  }
+
+  // Block protocol-relative URLs (`//evil.com`), backslash tricks (`/\evil.com`), or control chars
+  if (trimmed.startsWith('//') || trimmed.startsWith('/\\') || /[\r\n\0]/.test(trimmed)) {
+    return '/';
+  }
+
+  return trimmed;
+}
