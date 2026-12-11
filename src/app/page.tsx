@@ -1,93 +1,461 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { signOutAction } from '@/lib/actions/household';
-import { createClient } from '@/lib/supabase/server';
+import { AppShell } from '@/components/AppShell';
+import { CopyPreviousMonthButton } from '@/components/beranda/CopyPreviousMonthButton';
+import { OnboardingChecklist } from '@/components/beranda/OnboardingChecklist';
+import { formatIndonesianMonthYear } from '@/lib/actions/entries-rules';
+import {
+  loadDashboardData,
+  type RecentTransactionItem,
+} from '@/lib/finance/dashboard-loader';
+import {
+  formatShortIndonesianDate,
+  formatSignedRupiah,
+  getStatusPillClasses,
+} from '@/lib/finance/format-helpers';
+import type { RatioId } from '@/lib/finance/types';
+import { formatRupiah } from '@/lib/format/rupiah';
 
 export const dynamic = 'force-dynamic';
 
-export default async function Home() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+export const metadata: Metadata = {
+  title: 'Beranda | FinPlannr',
+};
 
-  if (!user) {
+const KEY_RATIO_SPECS: ReadonlyArray<{ id: RatioId; shortLabel: string }> = [
+  { id: 'liquidity', shortLabel: 'Dana darurat' },
+  { id: 'savings', shortLabel: 'Tabungan' },
+  { id: 'debt_service', shortLabel: 'Cicilan' },
+  { id: 'invest_to_net_worth', shortLabel: 'Investasi' },
+];
+
+function formatRecentTxLabel(tx: RecentTransactionItem): string {
+  if (tx.merchantOrNote) {
+    return tx.merchantOrNote;
+  }
+  if (tx.entryName) {
+    return tx.entryName;
+  }
+  switch (tx.kind) {
+    case 'income':
+      return 'Pemasukan';
+    case 'expense':
+      return 'Pengeluaran';
+    case 'transfer':
+      return 'Tarik tunai';
+    case 'cc_payment':
+      return 'Bayar kartu kredit';
+    case 'adjustment':
+      return 'Penyesuaian saldo';
+  }
+}
+
+function formatRecentTxAmount(tx: RecentTransactionItem): {
+  text: string;
+  toneClass: string;
+} {
+  if (tx.kind === 'income') {
+    return {
+      text: `+Rp ${formatRupiah(tx.amount)}`,
+      toneClass: 'text-status-safe',
+    };
+  }
+  if (tx.kind === 'expense') {
+    return {
+      text: `-Rp ${formatRupiah(tx.amount)}`,
+      toneClass: 'text-status-danger',
+    };
+  }
+  if (tx.kind === 'adjustment') {
+    return {
+      text:
+        tx.amount > 0
+          ? `+Rp ${formatRupiah(tx.amount)}`
+          : formatSignedRupiah(tx.amount),
+      toneClass:
+        tx.amount > 0
+          ? 'text-status-safe'
+          : tx.amount < 0
+            ? 'text-status-danger'
+            : 'text-text-primary',
+    };
+  }
+  return {
+    text: `Rp ${formatRupiah(tx.amount)}`,
+    toneClass: 'text-text-primary',
+  };
+}
+
+function formatRecentTxMeta(tx: RecentTransactionItem): string {
+  const parts = [formatShortIndonesianDate(tx.txDate)];
+  if (tx.kind === 'transfer' && tx.walletName && tx.targetWalletName) {
+    parts.push(`${tx.walletName} ke ${tx.targetWalletName}`);
+  } else if (tx.paymentMethod === 'credit_card') {
+    parts.push('Kartu Kredit');
+  } else if (tx.walletName) {
+    parts.push(tx.walletName);
+  }
+  if (tx.entryName && tx.merchantOrNote) {
+    parts.push(tx.entryName);
+  }
+  return parts.join(' · ');
+}
+
+export default async function BerandaPage() {
+  const result = await loadDashboardData();
+
+  if (result.status === 'unauthenticated') {
     redirect('/login');
   }
-
-  const { data: membership } = await supabase
-    .from('household_members')
-    .select('household_id, role, display_name')
-    .eq('user_id', user.id)
-    .maybeSingle();
-
-  if (!membership) {
+  if (result.status === 'no_household') {
     redirect('/onboarding/create-household');
   }
 
-  const { data: household } = await supabase
-    .from('households')
-    .select('name')
-    .eq('id', membership.household_id)
-    .maybeSingle();
+  const { data } = result;
+  const periodLabel = formatIndonesianMonthYear(data.year, data.month);
+  const isInitialEmpty =
+    !data.hasFilledCashflow && !data.hasNonZeroNeracaOrWallet;
 
-  const householdName = (household?.name as string | undefined) ?? 'Rumah Tangga';
-  const roleLabel = membership.role === 'owner' ? 'Pemilik' : 'Anggota';
+  if (isInitialEmpty) {
+    return (
+      <AppShell title="Beranda" subtitle={`${data.householdName} · ${periodLabel}`}>
+        <OnboardingChecklist
+          householdName={data.householdName}
+          year={data.year}
+          month={data.month}
+          canCopyPreviousMonth={data.canCopyPreviousMonth}
+          previousPeriod={data.previousPeriod}
+        />
+      </AppShell>
+    );
+  }
+
+  const { cashflow, neraca } = data.resume;
+  const isCashflowNegative = cashflow.remainingCashflow < 0;
+  const keyRatios = KEY_RATIO_SPECS.map((spec) => ({
+    ...spec,
+    ratio: data.checkUp.ratios.find((r) => r.id === spec.id),
+  })).filter((item) => item.ratio !== undefined);
+
+  const trackedPlanDenom =
+    data.realization.totalPlannedForTracked > 0
+      ? data.realization.totalPlannedForTracked
+      : data.realization.totalPlannedOutflow;
+  const realizationPct =
+    trackedPlanDenom > 0
+      ? Math.min(
+          100,
+          Math.round((data.realization.totalActual / trackedPlanDenom) * 100),
+        )
+      : 0;
+  const isRealizationOverPlan =
+    trackedPlanDenom > 0 && data.realization.totalActual > trackedPlanDenom;
 
   return (
-    <div className="min-h-dvh bg-canvas text-text-primary">
-      <header className="border-b border-border bg-surface">
-        <div className="mx-auto flex max-w-md items-center justify-between gap-3 px-4 py-2.5">
-          <span className="text-lg font-bold tracking-tight text-text-primary">
-            FinPlannr
-          </span>
-          <div className="flex items-center gap-1">
-            <Link
-              href="/keluarga"
-              className="inline-flex min-h-[44px] items-center rounded-[var(--radius-control)] px-3 text-xs font-semibold text-accent transition-colors hover:bg-canvas"
-            >
-              Keluarga
-            </Link>
-            <form action={signOutAction}>
-              <button
-                type="submit"
-                className="inline-flex min-h-[44px] items-center rounded-[var(--radius-control)] px-2.5 text-xs font-medium text-text-secondary transition-colors hover:bg-canvas hover:text-text-primary"
-              >
-                Keluar
-              </button>
-            </form>
-          </div>
-        </div>
-      </header>
+    <AppShell title="Beranda" subtitle={`${data.householdName} · ${periodLabel}`}>
+      <div className="space-y-4">
+        {data.canCopyPreviousMonth && (
+          <CopyPreviousMonthButton
+            targetYear={data.year}
+            targetMonth={data.month}
+            previousYear={data.previousPeriod.year}
+            previousMonth={data.previousPeriod.month}
+          />
+        )}
 
-      <main className="mx-auto max-w-md px-4 py-6">
-        <section className="rounded-[var(--radius-card)] border border-border bg-surface p-5">
+        {/* Primary Focal Hero: Sisa Cashflow Bulan Ini (F5 negative alert) */}
+        <section
+          aria-label="Ringkasan cashflow bulan ini"
+          className="rounded-[var(--radius-card)] border border-border bg-surface p-4"
+        >
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-text-secondary">
-              Rumah Tangga Aktif
+              Sisa Cashflow {periodLabel}
             </span>
-            <span className="rounded-full border border-status-safe/30 bg-[#ECFDF5] px-2.5 py-0.5 text-xs font-semibold text-[#065F46]">
-              {roleLabel}
-            </span>
+            <Link
+              href="/cashflow"
+              className="inline-flex min-h-[44px] items-center px-1 text-xs font-semibold text-accent hover:underline"
+            >
+              Atur Cashflow
+            </Link>
           </div>
-          <h1 className="mt-1.5 text-xl font-bold tracking-[-0.015em] text-text-primary">
-            {householdName}
-          </h1>
-          <p className="mt-2 text-sm leading-relaxed text-text-secondary">
-            Akun dan rumah tangga sudah terhubung. Undang pasangan Anda melalui
-            menu Keluarga agar data keuangan dapat diisi bersama.
+
+          <p
+            className={[
+              'text-[28px] font-bold tracking-tight tabular-nums',
+              isCashflowNegative
+                ? 'text-status-danger'
+                : cashflow.remainingCashflow > 0
+                  ? 'text-status-safe'
+                  : 'text-text-primary',
+            ].join(' ')}
+          >
+            {formatSignedRupiah(cashflow.remainingCashflow)}
           </p>
 
-          <div className="mt-5">
-            <Link
-              href="/keluarga"
-              className="inline-flex min-h-[44px] w-full items-center justify-center rounded-[var(--radius-control)] bg-accent px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#1E3A8A]"
+          {isCashflowNegative && (
+            <div
+              role="alert"
+              className="mt-3 rounded-[var(--radius-control)] border border-[#DC2626] bg-[#FEF2F2] px-3.5 py-2.5 text-xs leading-relaxed text-[#991B1B]"
             >
-              Kelola Keluarga &amp; Undangan
+              <p className="font-bold">Cashflow bulan ini defisit</p>
+              <p className="mt-0.5 tabular-nums">
+                Rencana pengeluaran dan tabungan melebihi penghasilan sebesar Rp{' '}
+                {formatRupiah(Math.abs(cashflow.remainingCashflow))}. Sesuaikan
+                pos pengeluaran agar arus kas tetap seimbang.
+              </p>
+            </div>
+          )}
+
+          <dl className="mt-3 grid grid-cols-2 gap-3 border-t border-border pt-3">
+            <div>
+              <dt className="text-xs text-text-secondary">Penghasilan</dt>
+              <dd className="mt-0.5 text-sm font-bold text-text-primary tabular-nums">
+                Rp {formatRupiah(cashflow.totalIncome)}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs text-text-secondary">
+                Keluar &amp; Tabungan
+              </dt>
+              <dd className="mt-0.5 text-sm font-bold text-text-primary tabular-nums">
+                Rp {formatRupiah(cashflow.totalOutflow)}
+              </dd>
+            </div>
+          </dl>
+
+          {data.realization.hasLinkedExpenses && (
+            <div className="mt-3 border-t border-border pt-3">
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="text-xs font-semibold text-text-primary">
+                  Realisasi Pengeluaran vs Rencana
+                </span>
+                <span className="text-xs font-semibold text-text-secondary tabular-nums">
+                  Rp {formatRupiah(data.realization.totalActual)}
+                  {trackedPlanDenom > 0
+                    ? ` / Rp ${formatRupiah(trackedPlanDenom)}`
+                    : ''}
+                </span>
+              </div>
+
+              {trackedPlanDenom > 0 && (
+                <div
+                  aria-hidden="true"
+                  className="mt-2 h-2 w-full overflow-hidden rounded-full bg-canvas"
+                >
+                  <div
+                    className={[
+                      'h-full rounded-full transition-all',
+                      isRealizationOverPlan ? 'bg-status-danger' : 'bg-accent',
+                    ].join(' ')}
+                    style={{ width: `${realizationPct}%` }}
+                  />
+                </div>
+              )}
+
+              <ul className="mt-2.5 space-y-1.5">
+                {data.realization.items.slice(0, 4).map((item) => {
+                  const over =
+                    item.plannedAmount > 0 &&
+                    item.actualAmount > item.plannedAmount;
+                  return (
+                    <li
+                      key={item.entryId}
+                      className="flex items-center justify-between gap-2 text-xs"
+                    >
+                      <span className="min-w-0 truncate text-text-secondary">
+                        {item.entryName}
+                      </span>
+                      <span
+                        className={[
+                          'shrink-0 font-semibold tabular-nums',
+                          over ? 'text-status-danger' : 'text-text-primary',
+                        ].join(' ')}
+                      >
+                        Rp {formatRupiah(item.actualAmount)}
+                        {item.plannedAmount > 0
+                          ? ` / Rp ${formatRupiah(item.plannedAmount)}`
+                          : ''}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
+        </section>
+
+        {/* Kekayaan Bersih */}
+        <section
+          aria-label="Ringkasan kekayaan bersih"
+          className="rounded-[var(--radius-card)] border border-border bg-surface p-4"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-text-secondary">
+              Kekayaan Bersih
+            </span>
+            <Link
+              href="/kekayaan"
+              className="inline-flex min-h-[44px] items-center px-1 text-xs font-semibold text-accent hover:underline"
+            >
+              Lihat Neraca
+            </Link>
+          </div>
+
+          <p
+            className={[
+              'text-2xl font-bold tracking-tight tabular-nums',
+              neraca.netWorth < 0
+                ? 'text-status-danger'
+                : neraca.netWorth > 0
+                  ? 'text-text-primary'
+                  : 'text-text-primary',
+            ].join(' ')}
+          >
+            {formatSignedRupiah(neraca.netWorth)}
+          </p>
+
+          <dl className="mt-3 grid grid-cols-2 gap-3 border-t border-border pt-3">
+            <div>
+              <dt className="text-xs text-text-secondary">Aset</dt>
+              <dd className="mt-0.5 text-sm font-bold text-text-primary tabular-nums">
+                Rp {formatRupiah(neraca.totalAssets)}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs text-text-secondary">Utang</dt>
+              <dd className="mt-0.5 text-sm font-bold text-text-primary tabular-nums">
+                Rp {formatRupiah(neraca.totalDebt)}
+              </dd>
+            </div>
+          </dl>
+        </section>
+
+        {/* 4 Key Financial Ratios + Resume & Check Up Links */}
+        <section
+          aria-label="Rasio keuangan utama"
+          className="rounded-[var(--radius-card)] border border-border bg-surface p-4"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-base font-semibold text-text-primary">
+              4 Rasio Utama
+            </h2>
+            <span className="text-xs font-semibold text-text-secondary tabular-nums">
+              Skor {data.checkUp.scoreLabel}
+            </span>
+          </div>
+
+          <ul className="mt-3 divide-y divide-border">
+            {keyRatios.map(({ id, shortLabel, ratio }) => {
+              if (!ratio) {
+                return null;
+              }
+              return (
+                <li
+                  key={id}
+                  className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0"
+                >
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-text-primary">
+                      {shortLabel}
+                    </p>
+                    <p className="text-xs text-text-secondary tabular-nums">
+                      Target {ratio.benchmarkLabel}
+                    </p>
+                  </div>
+
+                  <div className="flex shrink-0 items-center gap-2">
+                    <span className="text-sm font-bold text-text-primary tabular-nums">
+                      {ratio.displayValue}
+                    </span>
+                    <span
+                      className={[
+                        'rounded-full px-2.5 py-0.5 text-[11px] font-semibold',
+                        getStatusPillClasses(ratio.status),
+                      ].join(' ')}
+                    >
+                      {ratio.status === 'uncomputable'
+                        ? 'Belum dihitung'
+                        : ratio.statusLabel}
+                    </span>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+
+          <div className="mt-4 grid grid-cols-2 gap-2.5 border-t border-border pt-3">
+            <Link
+              href="/resume"
+              className="inline-flex min-h-[44px] items-center justify-center rounded-[var(--radius-control)] border border-border bg-canvas px-3 text-sm font-semibold text-text-primary transition-colors hover:border-accent/40 hover:bg-surface"
+            >
+              Resume
+            </Link>
+            <Link
+              href="/check-up"
+              className="inline-flex min-h-[44px] items-center justify-center rounded-[var(--radius-control)] bg-accent px-3 text-sm font-semibold text-white transition-colors hover:bg-[#1E3A8A]"
+            >
+              Check Up
             </Link>
           </div>
         </section>
-      </main>
-    </div>
+
+        {/* Transaksi Terakhir */}
+        <section
+          aria-label="Transaksi terakhir"
+          className="rounded-[var(--radius-card)] border border-border bg-surface p-4"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-base font-semibold text-text-primary">
+              Transaksi Terakhir
+            </h2>
+            <Link
+              href="/transaksi/baru"
+              className="inline-flex min-h-[44px] items-center px-1 text-xs font-semibold text-accent hover:underline"
+            >
+              Catat Baru
+            </Link>
+          </div>
+
+          {data.recentTransactions.length === 0 ? (
+            <div className="mt-2 rounded-[var(--radius-control)] border border-dashed border-border bg-canvas px-3.5 py-4 text-center">
+              <p className="text-xs text-text-secondary">
+                Belum ada transaksi tercatat. Gunakan tombol + di bawah untuk mencatat pemasukan, pengeluaran, atau tarik tunai.
+              </p>
+            </div>
+          ) : (
+            <ul className="mt-2 divide-y divide-border">
+              {data.recentTransactions.map((tx) => {
+                const amountDisplay = formatRecentTxAmount(tx);
+                return (
+                  <li
+                    key={tx.id}
+                    className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium text-text-primary">
+                        {formatRecentTxLabel(tx)}
+                      </p>
+                      <p className="mt-0.5 truncate text-xs text-text-secondary">
+                        {formatRecentTxMeta(tx)}
+                      </p>
+                    </div>
+                    <span
+                      className={[
+                        'shrink-0 text-sm font-bold tabular-nums',
+                        amountDisplay.toneClass,
+                      ].join(' ')}
+                    >
+                      {amountDisplay.text}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+      </div>
+    </AppShell>
   );
 }
