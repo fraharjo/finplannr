@@ -354,8 +354,9 @@ export async function upsertEntryWithVersion(
       };
     }
 
-    revalidatePath('/cashflow');
-    revalidatePath('/kekayaan');
+    // Skip revalidating /cashflow and /kekayaan on inline updates so Next.js 16
+    // does not re-stream the active route's Flight payload while the user is typing.
+    revalidatePath('/resume');
     revalidatePath('/check-up');
     revalidatePath('/');
     return { ok: true, entry: mapEntryRow(updated as RawEntryRow) };

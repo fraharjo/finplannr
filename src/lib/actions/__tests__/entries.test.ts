@@ -189,8 +189,9 @@ describe('entries server actions', () => {
         updated_by: USER_ID,
       }),
     );
-    expect(revalidatePathMock).toHaveBeenCalledWith('/cashflow');
+    expect(revalidatePathMock).toHaveBeenCalledWith('/check-up');
     expect(revalidatePathMock).toHaveBeenCalledWith('/');
+    expect(revalidatePathMock).not.toHaveBeenCalledWith('/cashflow');
   });
 
   it('rejects upsertEntryWithVersion with conflict=true and latest row on version mismatch (F3)', async () => {
