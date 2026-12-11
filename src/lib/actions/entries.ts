@@ -355,6 +355,8 @@ export async function upsertEntryWithVersion(
     }
 
     revalidatePath('/cashflow');
+    revalidatePath('/kekayaan');
+    revalidatePath('/check-up');
     revalidatePath('/');
     return { ok: true, entry: mapEntryRow(updated as RawEntryRow) };
   }
@@ -489,6 +491,8 @@ export async function upsertEntryWithVersion(
   }
 
   revalidatePath('/cashflow');
+  revalidatePath('/kekayaan');
+  revalidatePath('/check-up');
   revalidatePath('/');
 
   return {
@@ -564,6 +568,8 @@ export async function softDeleteEntry(
   }
 
   revalidatePath('/cashflow');
+  revalidatePath('/kekayaan');
+  revalidatePath('/check-up');
   revalidatePath('/');
   return { ok: true, entry: mapEntryRow(deleted as RawEntryRow) };
 }
@@ -628,6 +634,8 @@ export async function restoreEntry(
   }
 
   revalidatePath('/cashflow');
+  revalidatePath('/kekayaan');
+  revalidatePath('/check-up');
   revalidatePath('/');
   return { ok: true, entry: mapEntryRow(restored as RawEntryRow) };
 }
