@@ -1,0 +1,8 @@
+node_modules/
+.next/
+out/
+.env*
+!.env.example
+.superpowers/
+.worktrees/
+.DS_Store
