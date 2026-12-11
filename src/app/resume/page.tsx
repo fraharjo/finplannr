@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { AppShell } from '@/components/AppShell';
 import {
+  buildPeriodQuery,
   clampPeriodParams,
   formatIndonesianMonthYear,
   getJakartaYearMonth,
@@ -58,6 +59,12 @@ export default async function ResumePage({ searchParams }: ResumePageProps) {
   const { neraca, cashflow, buckets } = data.resume;
   const periodLabel = formatIndonesianMonthYear(data.year, data.month);
   const isCashflowNegative = cashflow.remainingCashflow < 0;
+  const periodQuery = buildPeriodQuery(
+    resolved.year,
+    resolved.month,
+    { year: data.year, month: data.month },
+    fallback,
+  );
 
   const assetSections = [
     {
@@ -317,7 +324,7 @@ export default async function ResumePage({ searchParams }: ResumePageProps) {
         {/* Bottom Actions */}
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
           <Link
-            href="/check-up"
+            href={`/check-up${periodQuery}`}
             className="inline-flex min-h-[44px] items-center justify-center rounded-[var(--radius-control)] bg-accent px-4 text-sm font-semibold text-white transition-colors hover:bg-[#1E3A8A]"
           >
             Buka Financial Check Up

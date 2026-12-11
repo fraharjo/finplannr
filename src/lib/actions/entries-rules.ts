@@ -191,3 +191,24 @@ export function formatIndonesianMonthYear(year: number, month: number): string {
 export function getIndonesianMonthName(month: number): string {
   return INDONESIAN_MONTHS[month - 1] ?? INDONESIAN_MONTHS[0];
 }
+
+/**
+ * Builds a `?year=...&month=...` query string when year/month params were
+ * explicitly provided or differ from the default Jakarta period.
+ */
+export function buildPeriodQuery(
+  rawYear: string | string[] | undefined,
+  rawMonth: string | string[] | undefined,
+  resolved: { year: number; month: number },
+  fallback: { year: number; month: number },
+): string {
+  const hasExplicitParam = rawYear !== undefined || rawMonth !== undefined;
+  const isNonDefault =
+    resolved.year !== fallback.year || resolved.month !== fallback.month;
+
+  if (!hasExplicitParam && !isNonDefault) {
+    return '';
+  }
+
+  return `?year=${resolved.year}&month=${resolved.month}`;
+}

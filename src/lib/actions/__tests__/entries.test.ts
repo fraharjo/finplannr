@@ -14,6 +14,7 @@ vi.mock('next/cache', () => ({
 }));
 
 import {
+  buildPeriodQuery,
   getQuickSuggestionsForCategory,
   hasDuplicateActiveEntryName,
   normalizeEntryName,
@@ -73,6 +74,18 @@ describe('entries-rules helpers', () => {
 
     const debtSuggestions = getQuickSuggestionsForCategory('debt_installment', []);
     expect(debtSuggestions[0]).toEqual({ name: 'Rumah/Apartemen', isMortgage: true });
+  });
+
+  it('preserves period query params when explicit or non-default', () => {
+    const fallback = { year: 2026, month: 12 };
+
+    expect(buildPeriodQuery(undefined, undefined, fallback, fallback)).toBe('');
+    expect(
+      buildPeriodQuery('2026', '12', { year: 2026, month: 12 }, fallback),
+    ).toBe('?year=2026&month=12');
+    expect(
+      buildPeriodQuery(undefined, undefined, { year: 2026, month: 11 }, fallback),
+    ).toBe('?year=2026&month=11');
   });
 });
 

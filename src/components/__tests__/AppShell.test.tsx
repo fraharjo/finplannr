@@ -44,6 +44,9 @@ describe('AppShell, BottomNav & AddTransactionSheet', () => {
 
     expect(screen.getByRole('heading', { level: 1, name: 'Cashflow' })).toBeTruthy();
     expect(screen.getByText('Desember 2026')).toBeTruthy();
+    expect(screen.getByRole('main').className).toContain(
+      'pb-[calc(6rem+env(safe-area-inset-bottom))]',
+    );
 
     const keluargaLink = screen.getByRole('link', {
       name: 'Keluarga dan pengaturan',

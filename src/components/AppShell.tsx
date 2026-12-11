@@ -62,7 +62,9 @@ export function AppShell({
         </div>
       </header>
 
-      <main className="mx-auto max-w-md px-4 py-5 pb-24">{children}</main>
+      <main className="mx-auto max-w-md px-4 py-5 pb-[calc(6rem+env(safe-area-inset-bottom))]">
+        {children}
+      </main>
 
       <BottomNav />
     </div>

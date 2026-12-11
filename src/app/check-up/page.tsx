@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { AppShell } from '@/components/AppShell';
 import {
+  buildPeriodQuery,
   clampPeriodParams,
   formatIndonesianMonthYear,
   getJakartaYearMonth,
@@ -54,6 +55,12 @@ export default async function CheckUpPage({ searchParams }: CheckUpPageProps) {
   const { data } = result;
   const { checkUp } = data;
   const periodLabel = formatIndonesianMonthYear(data.year, data.month);
+  const periodQuery = buildPeriodQuery(
+    resolved.year,
+    resolved.month,
+    { year: data.year, month: data.month },
+    fallback,
+  );
 
   const kurangCount = checkUp.ratios.filter((r) => r.status === 'kurang').length;
   const amanCount = checkUp.ratios.filter((r) => r.status === 'aman').length;
@@ -173,7 +180,7 @@ export default async function CheckUpPage({ searchParams }: CheckUpPageProps) {
         </div>
 
         <Link
-          href="/resume"
+          href={`/resume${periodQuery}`}
           className="inline-flex min-h-[44px] w-full items-center justify-center rounded-[var(--radius-control)] border border-border bg-canvas px-4 text-xs font-semibold text-text-secondary transition-colors hover:border-accent/40 hover:text-text-primary"
         >
           Lihat Resume Lengkap
