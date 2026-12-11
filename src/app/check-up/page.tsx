@@ -146,9 +146,9 @@ export default async function CheckUpPage({ searchParams }: CheckUpPageProps) {
                   className={[
                     'text-base font-bold tabular-nums',
                     ratio.status === 'aman'
-                      ? 'text-status-safe'
+                      ? 'text-[#065F46]'
                       : ratio.status === 'kurang'
-                        ? 'text-status-warn'
+                        ? 'text-[#92400E]'
                         : 'text-text-secondary',
                   ].join(' ')}
                 >

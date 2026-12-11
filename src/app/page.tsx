@@ -58,7 +58,7 @@ function formatRecentTxAmount(tx: RecentTransactionItem): {
   if (tx.kind === 'income') {
     return {
       text: `+Rp ${formatRupiah(tx.amount)}`,
-      toneClass: 'text-status-safe',
+      toneClass: 'text-[#065F46]',
     };
   }
   if (tx.kind === 'expense') {
@@ -75,7 +75,7 @@ function formatRecentTxAmount(tx: RecentTransactionItem): {
           : formatSignedRupiah(tx.amount),
       toneClass:
         tx.amount > 0
-          ? 'text-status-safe'
+          ? 'text-[#065F46]'
           : tx.amount < 0
             ? 'text-status-danger'
             : 'text-text-primary',

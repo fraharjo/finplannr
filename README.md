@@ -24,17 +24,19 @@ Apply the SQL migrations in order against your Supabase Postgres database (via `
 
 1. `supabase/migrations/0001_init_finplannr.sql` (schema, RLS policies, default category seeding, and household/invite RPCs)
 2. `supabase/migrations/0002_household_leave_and_delete.sql` (owner self-delete guard, `leave_household()`, and `delete_my_account()` RPCs)
+3. `supabase/migrations/0003_entries_active_unique_and_idempotent_seed.sql` (partial unique indexes on active entries and idempotent default seeding)
 
 Example with `psql`:
 
 ```bash
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/0001_init_finplannr.sql
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/0002_household_leave_and_delete.sql
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/0003_entries_active_unique_and_idempotent_seed.sql
 ```
 
 ## 3. Cross-Household RLS & Invite Integration Test
 
-Run `supabase/tests/rls_and_invites.sql` against a database that has both migrations applied. The script executes inside a `begin; ... rollback;` transaction so synthetic test rows are not persisted:
+Run `supabase/tests/rls_and_invites.sql` against a database that has all migrations applied. The script executes inside a `begin; ... rollback;` transaction so synthetic test rows are not persisted:
 
 ```bash
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/rls_and_invites.sql

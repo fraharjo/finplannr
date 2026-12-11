@@ -57,12 +57,23 @@ function makeSupabaseMock(options: {
   targetSnapshot?: { id: string; year: number; month: number } | null;
   prevEntries?: MockEntry[];
   targetEntries?: MockEntry[];
+  targetEntriesAfterRace?: MockEntry[];
   wallets?: Array<{ id: string; balance: number }>;
   walletsError?: { message: string } | null;
+  failInsertWithUniqueCodeOnCalls?: number[];
+  forceUpdateZeroRowsIds?: string[];
 }) {
   const insertedEntries: Array<Record<string, unknown>> = [];
-  const updatedEntries: Array<{ id: string; payload: Record<string, unknown> }> = [];
+  const updatedEntries: Array<{
+    id: string;
+    payload: Record<string, unknown>;
+    versionFilter?: unknown;
+  }> = [];
   const queriedSnapshotPeriods: Array<{ year?: number; month?: number }> = [];
+  const failUniqueCalls = new Set(options.failInsertWithUniqueCodeOnCalls ?? []);
+  const forceUpdateZeroRows = new Set(options.forceUpdateZeroRowsIds ?? []);
+  let entryInsertCallCount = 0;
+  let targetEntrySelectCount = 0;
 
   const from = (table: string) => {
     if (table === 'household_members') {
@@ -155,7 +166,11 @@ function makeSupabaseMock(options: {
         if (snapshotId === PREV_SNAPSHOT_ID) {
           rows = options.prevEntries ?? [];
         } else if (snapshotId === TARGET_SNAPSHOT_ID) {
-          rows = options.targetEntries ?? [];
+          targetEntrySelectCount += 1;
+          rows =
+            targetEntrySelectCount > 1 && options.targetEntriesAfterRace
+              ? options.targetEntriesAfterRace
+              : (options.targetEntries ?? []);
         }
         if (filters.is_deleted === false) {
           rows = rows.filter((r) => !r.is_deleted);
@@ -166,7 +181,19 @@ function makeSupabaseMock(options: {
       return {
         select: () => selectChain,
         insert: (payload: Record<string, unknown> | Array<Record<string, unknown>>) => {
+          entryInsertCallCount += 1;
           const items = Array.isArray(payload) ? payload : [payload];
+          if (failUniqueCalls.has(entryInsertCallCount)) {
+            const dupError = {
+              code: '23505',
+              message: 'duplicate key value violates unique constraint',
+            };
+            return {
+              select: () => Promise.resolve({ data: null, error: dupError }),
+              then: (resolve: (val: unknown) => void) =>
+                Promise.resolve({ data: null, error: dupError }).then(resolve),
+            };
+          }
           insertedEntries.push(...items);
           return {
             select: () =>
@@ -193,13 +220,20 @@ function makeSupabaseMock(options: {
             updateFilters[col] = val;
             return eqChain;
           });
-          eqChain.then = (resolve: (val: unknown) => void) => {
-            updatedEntries.push({
-              id: updateFilters.id as string,
-              payload,
-            });
-            return Promise.resolve({ data: null, error: null }).then(resolve);
-          };
+          eqChain.select = vi.fn(() => ({
+            maybeSingle: async () => {
+              const id = updateFilters.id as string;
+              if (forceUpdateZeroRows.has(id)) {
+                return { data: null, error: null };
+              }
+              updatedEntries.push({
+                id,
+                payload,
+                versionFilter: updateFilters.version,
+              });
+              return { data: { id }, error: null };
+            },
+          }));
           return eqChain;
         },
       };
@@ -581,6 +615,7 @@ describe('copyPreviousMonthSnapshot', () => {
           version: 2,
           updated_by: USER_ID,
         },
+        versionFilter: 1,
       },
     ]);
 
@@ -607,5 +642,166 @@ describe('copyPreviousMonthSnapshot', () => {
     expect(result.error).toMatch(/dompet/i);
     expect(mock.insertedEntries).toHaveLength(0);
     expect(mock.updatedEntries).toHaveLength(0);
+  });
+
+  it('handles 23505 on Dompet (Snapshot) insert idempotently and returns conflict when target zero-row update hits concurrent version change', async () => {
+    // 1. Concurrent Dompet (Snapshot) insert hits 23505 -> idempotent success
+    const dupDompetMock = makeSupabaseMock({
+      prevSnapshot: { id: PREV_SNAPSHOT_ID, year: 2026, month: 11 },
+      targetSnapshot: { id: TARGET_SNAPSHOT_ID, year: 2026, month: 12 },
+      prevEntries: [
+        {
+          id: 'prev-gaji-suami',
+          snapshot_id: PREV_SNAPSHOT_ID,
+          year: null,
+          household_id: HOUSEHOLD_ID,
+          category_id: CAT_INCOME_ID,
+          name: 'Gaji Suami',
+          amount: 16000000,
+          is_mortgage: false,
+          is_deleted: false,
+          deleted_by: null,
+          deleted_at: null,
+          version: 1,
+          updated_at: '2026-11-20T00:00:00Z',
+        },
+      ],
+      targetEntries: [],
+      wallets: [{ id: 'w-1', balance: 5000000 }],
+      failInsertWithUniqueCodeOnCalls: [1], // Dompet (Snapshot) insert hits 23505
+    });
+    createClientMock.mockResolvedValue(dupDompetMock.client);
+
+    const dupDompetRes = await copyPreviousMonthSnapshot(2026, 12);
+    expect(dupDompetRes.ok).toBe(true);
+    expect(dupDompetRes.persistedPrevWalletSnapshot).toBe(false);
+    expect(dupDompetRes.copiedCount).toBe(1);
+
+    // 2. Target zero-row update matches 0 rows because partner bumped version -> returns conflict: true
+    const conflictUpdateMock = makeSupabaseMock({
+      prevSnapshot: { id: PREV_SNAPSHOT_ID, year: 2026, month: 11 },
+      targetSnapshot: { id: TARGET_SNAPSHOT_ID, year: 2026, month: 12 },
+      prevEntries: [
+        {
+          id: 'prev-gaji-suami',
+          snapshot_id: PREV_SNAPSHOT_ID,
+          year: null,
+          household_id: HOUSEHOLD_ID,
+          category_id: CAT_INCOME_ID,
+          name: 'Gaji Suami',
+          amount: 16000000,
+          is_mortgage: false,
+          is_deleted: false,
+          deleted_by: null,
+          deleted_at: null,
+          version: 1,
+          updated_at: '2026-11-20T00:00:00Z',
+        },
+      ],
+      targetEntries: [
+        {
+          id: 'target-gaji-suami',
+          snapshot_id: TARGET_SNAPSHOT_ID,
+          year: null,
+          household_id: HOUSEHOLD_ID,
+          category_id: CAT_INCOME_ID,
+          name: 'Gaji Suami',
+          amount: 0,
+          is_mortgage: false,
+          is_deleted: false,
+          deleted_by: null,
+          deleted_at: null,
+          version: 1,
+          updated_at: '2026-12-01T00:00:00Z',
+        },
+      ],
+      wallets: [],
+      forceUpdateZeroRowsIds: ['target-gaji-suami'],
+    });
+    createClientMock.mockResolvedValue(conflictUpdateMock.client);
+
+    const conflictRes = await copyPreviousMonthSnapshot(2026, 12);
+    expect(conflictRes.ok).toBe(false);
+    expect(conflictRes.conflict).toBe(true);
+    expect(conflictRes.error).toMatch(/pasangan/i);
+  });
+
+  it('recovers cleanly when target batch insert hits 23505 from concurrent seeding', async () => {
+    const mock = makeSupabaseMock({
+      prevSnapshot: { id: PREV_SNAPSHOT_ID, year: 2026, month: 11 },
+      targetSnapshot: { id: TARGET_SNAPSHOT_ID, year: 2026, month: 12 },
+      prevEntries: [
+        {
+          id: 'prev-gaji-suami',
+          snapshot_id: PREV_SNAPSHOT_ID,
+          year: null,
+          household_id: HOUSEHOLD_ID,
+          category_id: CAT_INCOME_ID,
+          name: 'Gaji Suami',
+          amount: 16000000,
+          is_mortgage: false,
+          is_deleted: false,
+          deleted_by: null,
+          deleted_at: null,
+          version: 1,
+          updated_at: '2026-11-20T00:00:00Z',
+        },
+        {
+          id: 'prev-komisi',
+          snapshot_id: PREV_SNAPSHOT_ID,
+          year: null,
+          household_id: HOUSEHOLD_ID,
+          category_id: CAT_INCOME_ID,
+          name: 'Komisi Proyek',
+          amount: 4000000,
+          is_mortgage: false,
+          is_deleted: false,
+          deleted_by: null,
+          deleted_at: null,
+          version: 1,
+          updated_at: '2026-11-20T00:00:00Z',
+        },
+      ],
+      targetEntries: [],
+      targetEntriesAfterRace: [
+        {
+          id: 'raced-gaji-suami',
+          snapshot_id: TARGET_SNAPSHOT_ID,
+          year: null,
+          household_id: HOUSEHOLD_ID,
+          category_id: CAT_INCOME_ID,
+          name: 'Gaji Suami',
+          amount: 0,
+          is_mortgage: false,
+          is_deleted: false,
+          deleted_by: null,
+          deleted_at: null,
+          version: 1,
+          updated_at: '2026-12-01T00:00:00Z',
+        },
+      ],
+      wallets: [],
+      failInsertWithUniqueCodeOnCalls: [1],
+    });
+    createClientMock.mockResolvedValue(mock.client);
+
+    const res = await copyPreviousMonthSnapshot(2026, 12);
+    expect(res.ok).toBe(true);
+    expect(res.updatedCount).toBe(1);
+    expect(res.copiedCount).toBe(1);
+    expect(mock.updatedEntries).toEqual([
+      {
+        id: 'raced-gaji-suami',
+        payload: {
+          amount: 16000000,
+          is_mortgage: false,
+          version: 2,
+          updated_by: USER_ID,
+        },
+        versionFilter: 1,
+      },
+    ]);
+    expect(mock.insertedEntries).toHaveLength(1);
+    expect(mock.insertedEntries[0].name).toBe('Komisi Proyek');
   });
 });

@@ -472,13 +472,21 @@ export async function recordTransaction(
     });
 
     if (!tx) {
-      await updateWalletBalanceWithVersion(supabase, {
+      const rollback = await updateWalletBalanceWithVersion(supabase, {
         walletId: wallet.id,
         householdId,
         nextBalance: wallet.balance,
         expectedVersion: walletUpdate.wallet.version,
       });
-      return { ok: false, error: 'Gagal menyimpan catatan transaksi.' };
+      return {
+        ok: false,
+        wallet: rollback.ok
+          ? rollback.wallet
+          : (rollback.latest ?? walletUpdate.wallet),
+        error: rollback.ok
+          ? 'Gagal menyimpan catatan transaksi.'
+          : 'Gagal menyimpan catatan transaksi dan pembatalan otomatis saldo dompet gagal; nilai terbaru telah dimuat.',
+      };
     }
 
     revalidateFinancePaths();
@@ -536,13 +544,21 @@ export async function recordTransaction(
     });
 
     if (!tx) {
-      await updateWalletBalanceWithVersion(supabase, {
+      const rollback = await updateWalletBalanceWithVersion(supabase, {
         walletId: wallet.id,
         householdId,
         nextBalance: wallet.balance,
         expectedVersion: walletUpdate.wallet.version,
       });
-      return { ok: false, error: 'Gagal menyimpan catatan pengeluaran.' };
+      return {
+        ok: false,
+        wallet: rollback.ok
+          ? rollback.wallet
+          : (rollback.latest ?? walletUpdate.wallet),
+        error: rollback.ok
+          ? 'Gagal menyimpan catatan pengeluaran.'
+          : 'Gagal menyimpan catatan pengeluaran dan pembatalan otomatis saldo dompet gagal; nilai terbaru telah dimuat.',
+      };
     }
 
     revalidateFinancePaths();
@@ -608,14 +624,22 @@ export async function recordTransaction(
     });
 
     if (!tx) {
-      await updateEntryAmountWithVersion(supabase, {
+      const rollback = await updateEntryAmountWithVersion(supabase, {
         entryId: ccEntry.id,
         householdId,
         userId,
         nextAmount: ccEntry.amount,
         expectedVersion: ccUpdate.entry.version,
       });
-      return { ok: false, error: 'Gagal menyimpan catatan kartu kredit.' };
+      return {
+        ok: false,
+        targetEntry: rollback.ok
+          ? rollback.entry
+          : (rollback.latest ?? ccUpdate.entry),
+        error: rollback.ok
+          ? 'Gagal menyimpan catatan kartu kredit.'
+          : 'Gagal menyimpan catatan kartu kredit dan pembatalan otomatis tagihan gagal; nilai terbaru telah dimuat.',
+      };
     }
 
     revalidateFinancePaths();
@@ -736,8 +760,12 @@ export async function recordTransaction(
       const rollbackFailed = !fromRollback.ok || !toRollback.ok;
       return {
         ok: false,
-        wallet: fromRollback.ok ? fromRollback.wallet : fromRollback.latest,
-        targetWallet: toRollback.ok ? toRollback.wallet : toRollback.latest,
+        wallet: fromRollback.ok
+          ? fromRollback.wallet
+          : (fromRollback.latest ?? fromUpdate.wallet),
+        targetWallet: toRollback.ok
+          ? toRollback.wallet
+          : (toRollback.latest ?? toUpdate.wallet),
         error: rollbackFailed
           ? 'Gagal menyimpan catatan tarik tunai dan pembatalan otomatis saldo tidak lengkap; periksa saldo terbaru.'
           : 'Gagal menyimpan catatan tarik tunai.',
@@ -763,7 +791,7 @@ export async function recordTransaction(
       });
 
       if (!adminFeeTx) {
-        await supabase
+        const { error: deleteTransferError } = await supabase
           .from('transactions')
           .delete()
           .eq('id', transferTx.id)
@@ -783,13 +811,18 @@ export async function recordTransaction(
             expectedVersion: toUpdate.wallet.version,
           }),
         ]);
-        const rollbackFailed = !fromRollback.ok || !toRollback.ok;
+        const rollbackFailed =
+          Boolean(deleteTransferError) || !fromRollback.ok || !toRollback.ok;
         return {
           ok: false,
-          wallet: fromRollback.ok ? fromRollback.wallet : fromRollback.latest,
-          targetWallet: toRollback.ok ? toRollback.wallet : toRollback.latest,
+          wallet: fromRollback.ok
+            ? fromRollback.wallet
+            : (fromRollback.latest ?? fromUpdate.wallet),
+          targetWallet: toRollback.ok
+            ? toRollback.wallet
+            : (toRollback.latest ?? toUpdate.wallet),
           error: rollbackFailed
-            ? 'Gagal mencatat biaya admin dan pembatalan otomatis saldo tidak lengkap; periksa saldo terbaru.'
+            ? 'Gagal mencatat biaya admin dan pembatalan otomatis transaksi/saldo tidak lengkap; periksa riwayat dan saldo terbaru.'
             : 'Gagal mencatat biaya admin tarik tunai. Saldo dompet telah dikembalikan.',
         };
       }
@@ -917,8 +950,12 @@ export async function recordTransaction(
     const rollbackFailed = !walletRollback.ok || !entryRollback.ok;
     return {
       ok: false,
-      wallet: walletRollback.ok ? walletRollback.wallet : walletRollback.latest,
-      targetEntry: entryRollback.ok ? entryRollback.entry : entryRollback.latest,
+      wallet: walletRollback.ok
+        ? walletRollback.wallet
+        : (walletRollback.latest ?? walletUpdate.wallet),
+      targetEntry: entryRollback.ok
+        ? entryRollback.entry
+        : (entryRollback.latest ?? ccUpdate.entry),
       error: rollbackFailed
         ? 'Gagal menyimpan pembayaran kartu kredit dan pembatalan otomatis tidak lengkap; periksa saldo terbaru.'
         : 'Gagal menyimpan catatan pembayaran kartu kredit.',
@@ -1029,13 +1066,22 @@ export async function adjustWalletBalance(
   });
 
   if (!tx) {
-    await updateWalletBalanceWithVersion(supabase, {
+    const rollback = await updateWalletBalanceWithVersion(supabase, {
       walletId: wallet.id,
       householdId,
       nextBalance: wallet.balance,
       expectedVersion: walletUpdate.wallet.version,
     });
-    return { ok: false, error: 'Gagal menyimpan catatan penyesuaian saldo.' };
+    const latestWallet = rollback.ok
+      ? rollback.wallet
+      : (rollback.latest ?? walletUpdate.wallet);
+    return {
+      ok: false,
+      latestWallet,
+      error: rollback.ok
+        ? 'Gagal menyimpan catatan penyesuaian saldo.'
+        : 'Gagal menyimpan catatan penyesuaian saldo dan pembatalan otomatis saldo gagal; nilai terbaru telah dimuat.',
+    };
   }
 
   revalidateFinancePaths();

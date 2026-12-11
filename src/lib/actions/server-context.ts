@@ -113,13 +113,17 @@ export async function ensureSnapshotId(
   year: number,
   month: number,
 ): Promise<string | null> {
-  const { data: existing } = await supabase
+  const { data: existing, error: existingError } = await supabase
     .from('snapshots')
     .select('id')
     .eq('household_id', householdId)
     .eq('year', year)
     .eq('month', month)
     .maybeSingle();
+
+  if (existingError) {
+    return null;
+  }
 
   if (existing?.id) {
     return existing.id as string;
@@ -135,13 +139,21 @@ export async function ensureSnapshotId(
     return inserted.id as string;
   }
 
-  const { data: fallback } = await supabase
+  if (insertError && insertError.code !== '23505') {
+    return null;
+  }
+
+  const { data: fallback, error: fallbackError } = await supabase
     .from('snapshots')
     .select('id')
     .eq('household_id', householdId)
     .eq('year', year)
     .eq('month', month)
     .maybeSingle();
+
+  if (fallbackError) {
+    return null;
+  }
 
   return (fallback?.id as string | undefined) ?? null;
 }

@@ -227,12 +227,12 @@ export function CashflowView({
         return;
       }
 
-      if (currentEntry.amount === targetAmount) {
+      if (inFlightSavePromisesRef.current.has(entryId)) {
+        queuedAmountsRef.current.set(entryId, targetAmount);
         return;
       }
 
-      if (inFlightSavePromisesRef.current.has(entryId)) {
-        queuedAmountsRef.current.set(entryId, targetAmount);
+      if (currentEntry.amount === targetAmount) {
         return;
       }
 
@@ -324,10 +324,17 @@ export function CashflowView({
           if (
             !deletingIdsRef.current.has(entryId) &&
             latestEntry &&
-            !latestEntry.isDeleted &&
-            queuedAmount !== latestEntry.amount
+            !latestEntry.isDeleted
           ) {
-            void persistEntryAmount(entryId, queuedAmount);
+            if (queuedAmount !== latestEntry.amount) {
+              void persistEntryAmount(entryId, queuedAmount);
+            } else {
+              setRowStates((prev) =>
+                prev[entryId]?.status === 'error'
+                  ? { ...prev, [entryId]: { status: 'idle' } }
+                  : prev,
+              );
+            }
           }
         }
       }

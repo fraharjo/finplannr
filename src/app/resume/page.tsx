@@ -152,8 +152,8 @@ export default async function ResumePage({ searchParams }: ResumePageProps) {
                     key={item.label}
                     className="flex items-center justify-between gap-3 py-2 text-sm"
                   >
-                    <span className="text-text-primary">{item.label}</span>
-                    <div className="text-right tabular-nums">
+                    <span className="min-w-0 text-text-primary">{item.label}</span>
+                    <div className="shrink-0 text-right tabular-nums">
                       <span className="font-semibold text-text-primary">
                         Rp {formatRupiah(item.amount)}
                       </span>
@@ -178,8 +178,8 @@ export default async function ResumePage({ searchParams }: ResumePageProps) {
                     key={item.label}
                     className="flex items-center justify-between gap-3 py-2 text-sm"
                   >
-                    <span className="text-text-primary">{item.label}</span>
-                    <div className="text-right tabular-nums">
+                    <span className="min-w-0 text-text-primary">{item.label}</span>
+                    <div className="shrink-0 text-right tabular-nums">
                       <span className="font-semibold text-text-primary">
                         Rp {formatRupiah(item.amount)}
                       </span>
@@ -213,27 +213,27 @@ export default async function ResumePage({ searchParams }: ResumePageProps) {
             </Link>
           </div>
 
-          <dl className="mt-2 grid grid-cols-3 gap-2 rounded-[var(--radius-control)] border border-border bg-canvas p-3">
-            <div>
-              <dt className="text-[11px] text-text-secondary">Penghasilan</dt>
-              <dd className="mt-0.5 text-xs font-bold text-text-primary tabular-nums">
+          <dl className="mt-2 grid grid-cols-2 gap-3 rounded-[var(--radius-control)] border border-border bg-canvas p-3">
+            <div className="min-w-0">
+              <dt className="text-xs text-text-secondary">Penghasilan</dt>
+              <dd className="mt-0.5 text-sm font-bold text-text-primary tabular-nums">
                 Rp {formatRupiah(cashflow.totalIncome)}
               </dd>
             </div>
-            <div>
-              <dt className="text-[11px] text-text-secondary">Keluar</dt>
-              <dd className="mt-0.5 text-xs font-bold text-text-primary tabular-nums">
+            <div className="min-w-0">
+              <dt className="text-xs text-text-secondary">Keluar</dt>
+              <dd className="mt-0.5 text-sm font-bold text-text-primary tabular-nums">
                 Rp {formatRupiah(cashflow.totalOutflow)}
               </dd>
             </div>
-            <div>
-              <dt className="text-[11px] text-text-secondary">Sisa</dt>
+            <div className="col-span-2 flex items-baseline justify-between gap-2 border-t border-border pt-2.5">
+              <dt className="text-xs font-medium text-text-secondary">Sisa</dt>
               <dd
                 className={[
-                  'mt-0.5 text-xs font-bold tabular-nums',
+                  'text-sm font-bold tabular-nums',
                   isCashflowNegative
                     ? 'text-status-danger'
-                    : 'text-status-safe',
+                    : 'text-[#065F46]',
                 ].join(' ')}
               >
                 {formatSignedRupiah(cashflow.remainingCashflow)}

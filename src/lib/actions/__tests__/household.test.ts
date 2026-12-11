@@ -44,6 +44,7 @@ import {
   createHouseholdAction,
   deleteMyAccountAction,
   leaveHouseholdAction,
+  signOutAction,
   transferOwnershipAction,
 } from '@/lib/actions/household';
 
@@ -194,13 +195,48 @@ describe('Owner-transfer-before-leave guard (F7)', () => {
 });
 
 describe('sanitizeRedirectPath', () => {
-  it('only allows safe relative app paths', () => {
+  it('only allows safe relative app paths and normalizes auth loop targets to /', () => {
     expect(sanitizeRedirectPath('/invite/token-123')).toBe('/invite/token-123');
     expect(sanitizeRedirectPath('/keluarga')).toBe('/keluarga');
+    expect(sanitizeRedirectPath('/login-help')).toBe('/login-help');
+    expect(sanitizeRedirectPath('/login')).toBe('/');
+    expect(sanitizeRedirectPath('/login?next=/login')).toBe('/');
+    expect(sanitizeRedirectPath('/login/')).toBe('/');
+    expect(sanitizeRedirectPath('/auth')).toBe('/');
+    expect(sanitizeRedirectPath('/auth/callback?code=abc')).toBe('/');
     expect(sanitizeRedirectPath('//evil.com')).toBe('/');
     expect(sanitizeRedirectPath('https://evil.com')).toBe('/');
     expect(sanitizeRedirectPath('/\\evil.com')).toBe('/');
     expect(sanitizeRedirectPath(undefined)).toBe('/');
+  });
+});
+
+describe('signOutAction', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('redirects to /login by default and preserves safe ?next=/invite/... when provided via FormData', async () => {
+    const signOutMock = vi.fn(async () => ({ error: null }));
+    createClientMock.mockResolvedValue({
+      auth: { signOut: signOutMock },
+    });
+
+    await signOutAction();
+    expect(signOutMock).toHaveBeenCalledTimes(1);
+    expect(redirectMock).toHaveBeenLastCalledWith('/login');
+
+    const inviteForm = new FormData();
+    inviteForm.set('next', '/invite/token-abc-123');
+    await signOutAction(inviteForm);
+    expect(redirectMock).toHaveBeenLastCalledWith(
+      '/login?next=%2Finvite%2Ftoken-abc-123',
+    );
+
+    const loopForm = new FormData();
+    loopForm.set('next', '/login?next=/login');
+    await signOutAction(loopForm);
+    expect(redirectMock).toHaveBeenLastCalledWith('/login');
   });
 });
 
@@ -397,5 +433,21 @@ describe('SQL migration 0002_household_leave_and_delete.sql', () => {
     expect(sql).toContain("set_config('finplannr.allow_membership_mutation', '', true)");
     expect(sql).toContain('create or replace function public.leave_household()');
     expect(sql).toContain('create or replace function public.delete_my_account()');
+  });
+});
+
+describe('SQL migration 0003_entries_active_unique_and_idempotent_seed.sql', () => {
+  it('defines partial unique indexes for active entries and idempotent seeding', () => {
+    const sqlPath = path.resolve(
+      import.meta.dirname,
+      '../../../../supabase/migrations/0003_entries_active_unique_and_idempotent_seed.sql',
+    );
+    const sql = readFileSync(sqlPath, 'utf8');
+
+    expect(sql).toContain('idx_entries_active_snapshot_unique_name');
+    expect(sql).toContain('idx_entries_active_annual_unique_name');
+    expect(sql).toContain('where is_deleted = false and snapshot_id is not null');
+    expect(sql).toContain('where is_deleted = false and snapshot_id is null');
+    expect(sql).toContain('on conflict do nothing');
   });
 });

@@ -182,6 +182,7 @@ export function InviteResponseCard({
                 <span className="font-semibold text-text-primary">{userEmail}</span>
               </p>
               <form action={signOutAction}>
+                <input type="hidden" name="next" value={`/invite/${token}`} />
                 <button
                   type="submit"
                   className="inline-flex min-h-[44px] shrink-0 items-center px-2 text-xs font-semibold text-accent hover:underline"

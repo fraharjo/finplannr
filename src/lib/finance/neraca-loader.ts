@@ -92,12 +92,16 @@ async function seedMissingNeracaEntries(
     return;
   }
 
-  const { data: existingMeta } = await supabase
+  const { data: existingMeta, error: existingMetaError } = await supabase
     .from('entries')
     .select('category_id')
     .eq('household_id', params.householdId)
     .eq('snapshot_id', params.snapshotId)
     .in('category_id', Array.from(neracaCatIds));
+
+  if (existingMetaError) {
+    throw new Error('Failed to inspect existing neraca entries');
+  }
 
   const categoriesWithRows = new Set(
     (existingMeta ?? []).map((row) => row.category_id as string),
@@ -131,7 +135,12 @@ async function seedMissingNeracaEntries(
   }
 
   if (seedPayloads.length > 0) {
-    await supabase.from('entries').insert(seedPayloads);
+    const { error: seedInsertError } = await supabase
+      .from('entries')
+      .insert(seedPayloads);
+    if (seedInsertError && seedInsertError.code !== '23505') {
+      throw new Error('Failed to seed default neraca entries');
+    }
   }
 }
 
@@ -152,11 +161,15 @@ export async function loadNeracaPageData(params: {
     return { status: 'unauthenticated' };
   }
 
-  const { data: membership } = await supabase
+  const { data: membership, error: membershipError } = await supabase
     .from('household_members')
     .select('household_id')
     .eq('user_id', user.id)
     .maybeSingle();
+
+  if (membershipError) {
+    throw new Error('Failed to load household membership');
+  }
 
   if (!membership?.household_id) {
     return { status: 'no_household' };
@@ -164,7 +177,10 @@ export async function loadNeracaPageData(params: {
 
   const householdId = membership.household_id as string;
 
-  const [{ data: household }, { data: initialCategories }] = await Promise.all([
+  const [
+    { data: household, error: householdError },
+    { data: initialCategories, error: categoriesError },
+  ] = await Promise.all([
     supabase
       .from('households')
       .select('name')
@@ -180,12 +196,22 @@ export async function loadNeracaPageData(params: {
       .order('sort_order', { ascending: true }),
   ]);
 
+  if (householdError) {
+    throw new Error('Failed to load household');
+  }
+  if (categoriesError) {
+    throw new Error('Failed to load neraca categories');
+  }
+
   let categoryRows = (initialCategories ?? []) as RawCategoryRow[];
   if (categoryRows.length === 0) {
-    await supabase.rpc('seed_household_defaults', {
+    const { error: seedError } = await supabase.rpc('seed_household_defaults', {
       p_household_id: householdId,
     });
-    const { data: seeded } = await supabase
+    if (seedError) {
+      throw new Error('Failed to seed household default categories');
+    }
+    const { data: seeded, error: seededError } = await supabase
       .from('categories')
       .select(
         'id, section, group_key, group_label, resume_bucket, is_default, is_hidden, sort_order',
@@ -193,6 +219,9 @@ export async function loadNeracaPageData(params: {
       .eq('household_id', householdId)
       .eq('section', 'neraca')
       .order('sort_order', { ascending: true });
+    if (seededError) {
+      throw new Error('Failed to load seeded neraca categories');
+    }
     categoryRows = (seeded ?? []) as RawCategoryRow[];
   }
 
@@ -214,7 +243,10 @@ export async function loadNeracaPageData(params: {
 
   const neracaCatIds = categoryRows.map((c) => c.id);
 
-  const [{ data: entryRows }, { data: walletRows }] = await Promise.all([
+  const [
+    { data: entryRows, error: entriesError },
+    { data: walletRows, error: walletsError },
+  ] = await Promise.all([
     neracaCatIds.length > 0
       ? supabase
           .from('entries')
@@ -224,13 +256,20 @@ export async function loadNeracaPageData(params: {
           .eq('is_deleted', false)
           .in('category_id', neracaCatIds)
           .order('created_at', { ascending: true })
-      : Promise.resolve({ data: [] as RawEntryRow[] }),
+      : Promise.resolve({ data: [] as RawEntryRow[], error: null }),
     supabase
       .from('wallets')
       .select(WALLET_COLUMNS)
       .eq('household_id', householdId)
       .order('created_at', { ascending: true }),
   ]);
+
+  if (entriesError) {
+    throw new Error('Failed to load neraca entries');
+  }
+  if (walletsError) {
+    throw new Error('Failed to load household wallets');
+  }
 
   const activePeriod = getJakartaYearMonth();
   const isActiveMonth =
@@ -266,11 +305,15 @@ export async function loadNewTransactionPageData(): Promise<
     return { status: 'unauthenticated' };
   }
 
-  const { data: membership } = await supabase
+  const { data: membership, error: membershipError } = await supabase
     .from('household_members')
     .select('household_id')
     .eq('user_id', user.id)
     .maybeSingle();
+
+  if (membershipError) {
+    throw new Error('Failed to load household membership');
+  }
 
   if (!membership?.household_id) {
     return { status: 'no_household' };
@@ -280,7 +323,10 @@ export async function loadNewTransactionPageData(): Promise<
   const { year, month } = getJakartaYearMonth();
   const defaultTxDate = getJakartaDateString();
 
-  const [{ data: household }, { data: initialCategories }] = await Promise.all([
+  const [
+    { data: household, error: householdError },
+    { data: initialCategories, error: categoriesError },
+  ] = await Promise.all([
     supabase
       .from('households')
       .select('name')
@@ -296,12 +342,22 @@ export async function loadNewTransactionPageData(): Promise<
       .order('sort_order', { ascending: true }),
   ]);
 
+  if (householdError) {
+    throw new Error('Failed to load household');
+  }
+  if (categoriesError) {
+    throw new Error('Failed to load household categories');
+  }
+
   let allCategories = (initialCategories ?? []) as RawCategoryRow[];
   if (allCategories.length === 0) {
-    await supabase.rpc('seed_household_defaults', {
+    const { error: seedError } = await supabase.rpc('seed_household_defaults', {
       p_household_id: householdId,
     });
-    const { data: seeded } = await supabase
+    if (seedError) {
+      throw new Error('Failed to seed household default categories');
+    }
+    const { data: seeded, error: seededError } = await supabase
       .from('categories')
       .select(
         'id, section, group_key, group_label, resume_bucket, is_default, is_hidden, sort_order',
@@ -309,6 +365,9 @@ export async function loadNewTransactionPageData(): Promise<
       .eq('household_id', householdId)
       .in('section', ['cashflow_monthly', 'neraca'])
       .order('sort_order', { ascending: true });
+    if (seededError) {
+      throw new Error('Failed to load seeded household categories');
+    }
     allCategories = (seeded ?? []) as RawCategoryRow[];
   }
 
@@ -342,35 +401,42 @@ export async function loadNewTransactionPageData(): Promise<
   );
   const cashflowCatIds = cashflowMonthlyCategories.map((c) => c.id);
 
-  const [{ data: walletRows }, { data: ccRows }, { data: cashflowEntryRows }] =
-    await Promise.all([
-      supabase
-        .from('wallets')
-        .select(WALLET_COLUMNS)
-        .eq('household_id', householdId)
-        .order('created_at', { ascending: true }),
-      debtShortCat
-        ? supabase
-            .from('entries')
-            .select(ENTRY_COLUMNS)
-            .eq('household_id', householdId)
-            .eq('snapshot_id', snapshotId)
-            .eq('category_id', debtShortCat.id)
-            .eq('name', 'Kartu Kredit')
-            .eq('is_deleted', false)
-            .maybeSingle()
-        : Promise.resolve({ data: null }),
-      cashflowCatIds.length > 0
-        ? supabase
-            .from('entries')
-            .select(ENTRY_COLUMNS)
-            .eq('household_id', householdId)
-            .eq('snapshot_id', snapshotId)
-            .eq('is_deleted', false)
-            .in('category_id', cashflowCatIds)
-            .order('created_at', { ascending: true })
-        : Promise.resolve({ data: [] as RawEntryRow[] }),
-    ]);
+  const [
+    { data: walletRows, error: walletsError },
+    { data: ccRows, error: ccError },
+    { data: cashflowEntryRows, error: cashflowEntriesError },
+  ] = await Promise.all([
+    supabase
+      .from('wallets')
+      .select(WALLET_COLUMNS)
+      .eq('household_id', householdId)
+      .order('created_at', { ascending: true }),
+    debtShortCat
+      ? supabase
+          .from('entries')
+          .select(ENTRY_COLUMNS)
+          .eq('household_id', householdId)
+          .eq('snapshot_id', snapshotId)
+          .eq('category_id', debtShortCat.id)
+          .eq('name', 'Kartu Kredit')
+          .eq('is_deleted', false)
+          .maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
+    cashflowCatIds.length > 0
+      ? supabase
+          .from('entries')
+          .select(ENTRY_COLUMNS)
+          .eq('household_id', householdId)
+          .eq('snapshot_id', snapshotId)
+          .eq('is_deleted', false)
+          .in('category_id', cashflowCatIds)
+          .order('created_at', { ascending: true })
+      : Promise.resolve({ data: [] as RawEntryRow[], error: null }),
+  ]);
+
+  if (walletsError || ccError || cashflowEntriesError) {
+    throw new Error('Failed to load transaction form data');
+  }
 
   return {
     status: 'ready',

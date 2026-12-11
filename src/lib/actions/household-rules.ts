@@ -165,7 +165,22 @@ export function sanitizeRedirectPath(nextPath: string | null | undefined): strin
   }
 
   // Block protocol-relative URLs (`//evil.com`), backslash tricks (`/\evil.com`), or control chars
-  if (trimmed.startsWith('//') || trimmed.startsWith('/\\') || /[\r\n\0]/.test(trimmed)) {
+  if (
+    trimmed.startsWith('//') ||
+    trimmed.startsWith('/\\') ||
+    /[\u0000-\u001f\u007f]/.test(trimmed)
+  ) {
+    return '/';
+  }
+
+  // Normalize auth entry and callback routes to `/` so `/login?next=/login` or `/auth/*` cannot loop
+  const pathnameOnly = trimmed.split(/[?#]/, 1)[0];
+  if (
+    pathnameOnly === '/login' ||
+    pathnameOnly.startsWith('/login/') ||
+    pathnameOnly === '/auth' ||
+    pathnameOnly.startsWith('/auth/')
+  ) {
     return '/';
   }
 

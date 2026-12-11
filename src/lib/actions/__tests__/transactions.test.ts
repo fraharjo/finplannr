@@ -58,7 +58,9 @@ function createSupabaseHarness(initialState: {
   forceWalletUpdateConflictIds?: string[];
   forceEntryUpdateConflictIds?: string[];
   failWalletUpdateCalls?: number[];
+  failEntryUpdateCalls?: number[];
   failTransactionInsertCalls?: number[];
+  failTransactionDelete?: boolean;
   onBeforeEntryUpdate?: () => void;
 }) {
   const wallets = new Map<string, MockWalletRow>(
@@ -80,10 +82,14 @@ function createSupabaseHarness(initialState: {
   const failWalletUpdateCalls = new Set(
     initialState.failWalletUpdateCalls ?? [],
   );
+  const failEntryUpdateCalls = new Set(
+    initialState.failEntryUpdateCalls ?? [],
+  );
   const failTransactionInsertCalls = new Set(
     initialState.failTransactionInsertCalls ?? [],
   );
   let walletUpdateCallCount = 0;
+  let entryUpdateCallCount = 0;
   let txInsertCallCount = 0;
 
   const client = {
@@ -253,12 +259,14 @@ function createSupabaseHarness(initialState: {
             updateChain.select = vi.fn(() => ({
               maybeSingle: async () => {
                 initialState.onBeforeEntryUpdate?.();
+                entryUpdateCallCount += 1;
                 const id = String(updateFilters.id ?? '');
                 entryUpdatePayloads.push({ id, payload });
                 const current = entries.get(id);
                 if (
                   !current ||
                   forceEntryConflict.has(id) ||
+                  failEntryUpdateCalls.has(entryUpdateCallCount) ||
                   (updateFilters.household_id &&
                     current.household_id !== updateFilters.household_id) ||
                   (updateFilters.version !== undefined &&
@@ -322,6 +330,11 @@ function createSupabaseHarness(initialState: {
               return deleteChain;
             });
             deleteChain.then = (resolve: (val: unknown) => void) => {
+              if (initialState.failTransactionDelete) {
+                return Promise.resolve({
+                  error: { message: 'delete failed' },
+                }).then(resolve);
+              }
               if (deleteFilters.id) {
                 const idx = insertedTransactions.findIndex(
                   (t) => t.id === deleteFilters.id,
@@ -1035,5 +1048,254 @@ describe('transactions & wallet adjustment server actions', () => {
       isDeleted: false,
     });
     expect(recoveredExpense.targetEntry?.id).not.toBe(CC_ENTRY_ID);
+  });
+
+  it('returns post-rollback versions when transaction insert fails across income, expense, credit_card expense, and adjustWalletBalance', async () => {
+    // 1. Income rollback
+    const incomeHarness = createSupabaseHarness({
+      wallets: [
+        {
+          id: BANK_WALLET_ID,
+          household_id: HOUSEHOLD_ID,
+          name: 'BCA Utama',
+          type: 'bank',
+          balance: 5000000,
+          version: 1,
+          updated_at: '2026-12-11T08:00:00Z',
+        },
+      ],
+      failTransactionInsertCalls: [1],
+    });
+    createClientMock.mockResolvedValue(incomeHarness.client);
+
+    const incomeFail = await recordTransaction({
+      kind: 'income',
+      walletId: BANK_WALLET_ID,
+      amount: 1000000,
+      expectedWalletVersion: 1,
+    });
+    expect(incomeFail.ok).toBe(false);
+    expect(incomeFail.wallet).toMatchObject({
+      id: BANK_WALLET_ID,
+      balance: 5000000,
+      version: 3,
+    });
+
+    // 2. Non-CC expense rollback
+    const expenseHarness = createSupabaseHarness({
+      wallets: [
+        {
+          id: CASH_WALLET_ID,
+          household_id: HOUSEHOLD_ID,
+          name: 'Kas Tunai',
+          type: 'cash',
+          balance: 800000,
+          version: 3,
+          updated_at: '2026-12-11T08:00:00Z',
+        },
+      ],
+      failTransactionInsertCalls: [1],
+    });
+    createClientMock.mockResolvedValue(expenseHarness.client);
+
+    const expenseFail = await recordTransaction({
+      kind: 'expense',
+      paymentMethod: 'qris',
+      walletId: CASH_WALLET_ID,
+      amount: 150000,
+      expectedWalletVersion: 3,
+    });
+    expect(expenseFail.ok).toBe(false);
+    expect(expenseFail.wallet).toMatchObject({
+      id: CASH_WALLET_ID,
+      balance: 800000,
+      version: 5,
+    });
+
+    // 3. CC expense rollback (plus failed rollback fallback)
+    const ccHarness = createSupabaseHarness({
+      entries: [
+        {
+          id: CC_ENTRY_ID,
+          snapshot_id: SNAPSHOT_ID,
+          year: null,
+          household_id: HOUSEHOLD_ID,
+          category_id: DEBT_SHORT_CAT_ID,
+          name: 'Kartu Kredit',
+          amount: 1200000,
+          is_mortgage: false,
+          is_deleted: false,
+          deleted_by: null,
+          deleted_at: null,
+          version: 2,
+          updated_at: '2026-12-11T08:00:00Z',
+        },
+      ],
+      failTransactionInsertCalls: [1],
+    });
+    createClientMock.mockResolvedValue(ccHarness.client);
+
+    const ccFail = await recordTransaction({
+      kind: 'expense',
+      paymentMethod: 'credit_card',
+      amount: 250000,
+      targetEntryId: CC_ENTRY_ID,
+      expectedEntryVersion: 2,
+    });
+    expect(ccFail.ok).toBe(false);
+    expect(ccFail.targetEntry).toMatchObject({
+      id: CC_ENTRY_ID,
+      amount: 1200000,
+      version: 4,
+    });
+
+    const ccRollbackFailHarness = createSupabaseHarness({
+      entries: [
+        {
+          id: CC_ENTRY_ID,
+          snapshot_id: SNAPSHOT_ID,
+          year: null,
+          household_id: HOUSEHOLD_ID,
+          category_id: DEBT_SHORT_CAT_ID,
+          name: 'Kartu Kredit',
+          amount: 1200000,
+          is_mortgage: false,
+          is_deleted: false,
+          deleted_by: null,
+          deleted_at: null,
+          version: 2,
+          updated_at: '2026-12-11T08:00:00Z',
+        },
+      ],
+      failTransactionInsertCalls: [1],
+      failEntryUpdateCalls: [2],
+    });
+    createClientMock.mockResolvedValue(ccRollbackFailHarness.client);
+
+    const ccRollbackFail = await recordTransaction({
+      kind: 'expense',
+      paymentMethod: 'credit_card',
+      amount: 250000,
+      targetEntryId: CC_ENTRY_ID,
+      expectedEntryVersion: 2,
+    });
+    expect(ccRollbackFail.ok).toBe(false);
+    expect(ccRollbackFail.targetEntry).toMatchObject({
+      id: CC_ENTRY_ID,
+      amount: 1450000,
+      version: 3,
+    });
+    expect(ccRollbackFail.error).toMatch(/pembatalan otomatis/i);
+
+    // 4. adjustWalletBalance rollback (and failed rollback)
+    const adjustHarness = createSupabaseHarness({
+      wallets: [
+        {
+          id: CASH_WALLET_ID,
+          household_id: HOUSEHOLD_ID,
+          name: 'Kas Tunai',
+          type: 'cash',
+          balance: 500000,
+          version: 4,
+          updated_at: '2026-12-11T08:00:00Z',
+        },
+      ],
+      failTransactionInsertCalls: [1],
+    });
+    createClientMock.mockResolvedValue(adjustHarness.client);
+
+    const adjustFail = await adjustWalletBalance({
+      walletId: CASH_WALLET_ID,
+      actualBalance: 350000,
+      expectedVersion: 4,
+    });
+    expect(adjustFail.ok).toBe(false);
+    expect(adjustFail.latestWallet).toMatchObject({
+      id: CASH_WALLET_ID,
+      balance: 500000,
+      version: 6,
+    });
+
+    const adjustRollbackFailHarness = createSupabaseHarness({
+      wallets: [
+        {
+          id: CASH_WALLET_ID,
+          household_id: HOUSEHOLD_ID,
+          name: 'Kas Tunai',
+          type: 'cash',
+          balance: 500000,
+          version: 4,
+          updated_at: '2026-12-11T08:00:00Z',
+        },
+      ],
+      failTransactionInsertCalls: [1],
+      failWalletUpdateCalls: [2],
+    });
+    createClientMock.mockResolvedValue(adjustRollbackFailHarness.client);
+
+    const adjustRollbackFail = await adjustWalletBalance({
+      walletId: CASH_WALLET_ID,
+      actualBalance: 350000,
+      expectedVersion: 4,
+    });
+    expect(adjustRollbackFail.ok).toBe(false);
+    expect(adjustRollbackFail.latestWallet).toMatchObject({
+      id: CASH_WALLET_ID,
+      balance: 350000,
+      version: 5,
+    });
+    expect(adjustRollbackFail.error).toMatch(/pembatalan otomatis/i);
+  });
+
+  it('surfaces incomplete rollback error when deleting transfer tx fails during adminFee insert failure', async () => {
+    const harness = createSupabaseHarness({
+      wallets: [
+        {
+          id: BANK_WALLET_ID,
+          household_id: HOUSEHOLD_ID,
+          name: 'BCA Utama',
+          type: 'bank',
+          balance: 2000000,
+          version: 1,
+          updated_at: '2026-12-11T08:00:00Z',
+        },
+        {
+          id: CASH_WALLET_ID,
+          household_id: HOUSEHOLD_ID,
+          name: 'Kas Tunai',
+          type: 'cash',
+          balance: 100000,
+          version: 1,
+          updated_at: '2026-12-11T08:00:00Z',
+        },
+      ],
+      failTransactionInsertCalls: [2],
+      failTransactionDelete: true,
+    });
+    createClientMock.mockResolvedValue(harness.client);
+
+    const result = await recordTransaction({
+      kind: 'transfer',
+      fromWalletId: BANK_WALLET_ID,
+      toWalletId: CASH_WALLET_ID,
+      amount: 500000,
+      adminFee: 6500,
+      expectedFromWalletVersion: 1,
+      expectedToWalletVersion: 1,
+    });
+
+    expect(result.ok).toBe(false);
+    expect(result.error).toMatch(/tidak lengkap/i);
+    expect(harness.insertedTransactions).toHaveLength(1);
+    expect(result.wallet).toMatchObject({
+      id: BANK_WALLET_ID,
+      balance: 2000000,
+      version: 3,
+    });
+    expect(result.targetWallet).toMatchObject({
+      id: CASH_WALLET_ID,
+      balance: 100000,
+      version: 3,
+    });
   });
 });

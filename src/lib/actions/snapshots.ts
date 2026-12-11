@@ -12,6 +12,7 @@ import {
 
 export interface CopySnapshotResult {
   ok: boolean;
+  conflict?: boolean;
   copiedCount?: number;
   updatedCount?: number;
   persistedPrevWalletSnapshot?: boolean;
@@ -167,12 +168,15 @@ export async function copyPreviousMonthSnapshot(
       });
 
       if (persistError) {
-        return {
-          ok: false,
-          error: 'Gagal menyimpan ringkasan saldo dompet bulan sebelumnya.',
-        };
+        if (persistError.code !== '23505') {
+          return {
+            ok: false,
+            error: 'Gagal menyimpan ringkasan saldo dompet bulan sebelumnya.',
+          };
+        }
+      } else {
+        persistedPrevWalletSnapshot = true;
       }
-      persistedPrevWalletSnapshot = true;
     }
   }
 
@@ -240,7 +244,7 @@ export async function copyPreviousMonthSnapshot(
         targetAmount === 0 &&
         (sourceAmount > 0 || sourceMortgage !== targetMortgage)
       ) {
-        const { error: updateError } = await supabase
+        const { data: updatedRow, error: updateError } = await supabase
           .from('entries')
           .update({
             amount: sourceAmount,
@@ -250,12 +254,30 @@ export async function copyPreviousMonthSnapshot(
           })
           .eq('id', existingTarget.id)
           .eq('household_id', householdId)
-          .eq('is_deleted', false);
+          .eq('version', existingTarget.version)
+          .eq('is_deleted', false)
+          .select('id')
+          .maybeSingle();
 
         if (updateError) {
           return {
             ok: false,
             error: 'Gagal menyalin sebagian data ke bulan tujuan.',
+          };
+        }
+        if (!updatedRow) {
+          if (updatedCount > 0 || persistedPrevWalletSnapshot) {
+            revalidatePath('/');
+            revalidatePath('/cashflow');
+            revalidatePath('/kekayaan');
+            revalidatePath('/resume');
+            revalidatePath('/check-up');
+          }
+          return {
+            ok: false,
+            conflict: true,
+            error:
+              'Sebagian data bulan tujuan baru saja diubah oleh pasangan Anda. Muat ulang halaman lalu coba lagi.',
           };
         }
         updatedCount += 1;
@@ -275,12 +297,99 @@ export async function copyPreviousMonthSnapshot(
     });
   }
 
+  let copiedCount = 0;
   if (insertPayloads.length > 0) {
     const { error: insertError } = await supabase
       .from('entries')
       .insert(insertPayloads);
 
-    if (insertError) {
+    if (!insertError) {
+      copiedCount = insertPayloads.length;
+    } else if (insertError.code === '23505') {
+      const { data: latestTargetRows, error: latestTargetError } = await supabase
+        .from('entries')
+        .select(ENTRY_COLUMNS)
+        .eq('household_id', householdId)
+        .eq('snapshot_id', targetSnapshotId)
+        .eq('is_deleted', false);
+
+      if (latestTargetError) {
+        return {
+          ok: false,
+          error: 'Gagal menyalin pos dari bulan sebelumnya.',
+        };
+      }
+
+      const latestByKey = new Map<string, RawEntryRow>();
+      for (const row of (latestTargetRows ?? []) as RawEntryRow[]) {
+        if (!row.is_deleted) {
+          latestByKey.set(`${row.category_id}:${normalizeEntryName(row.name)}`, row);
+        }
+      }
+
+      const remainingPayloads: Array<Record<string, unknown>> = [];
+      for (const payload of insertPayloads) {
+        const key = `${String(payload.category_id)}:${normalizeEntryName(String(payload.name))}`;
+        const existingRow = latestByKey.get(key);
+        if (!existingRow) {
+          remainingPayloads.push(payload);
+          continue;
+        }
+
+        const payloadAmount = toInt(payload.amount as number | string);
+        const payloadMortgage = Boolean(payload.is_mortgage);
+        if (
+          toInt(existingRow.amount) === 0 &&
+          (payloadAmount > 0 || payloadMortgage !== Boolean(existingRow.is_mortgage))
+        ) {
+          const { data: syncedRow, error: syncUpdateError } = await supabase
+            .from('entries')
+            .update({
+              amount: payloadAmount,
+              is_mortgage: payloadMortgage,
+              version: existingRow.version + 1,
+              updated_by: userId,
+            })
+            .eq('id', existingRow.id)
+            .eq('household_id', householdId)
+            .eq('version', existingRow.version)
+            .eq('is_deleted', false)
+            .select('id')
+            .maybeSingle();
+
+          if (syncUpdateError) {
+            return {
+              ok: false,
+              error: 'Gagal menyalin sebagian data ke bulan tujuan.',
+            };
+          }
+          if (!syncedRow) {
+            return {
+              ok: false,
+              conflict: true,
+              error:
+                'Sebagian data bulan tujuan baru saja diubah oleh pasangan Anda. Muat ulang halaman lalu coba lagi.',
+            };
+          }
+          updatedCount += 1;
+        }
+      }
+
+      if (remainingPayloads.length > 0) {
+        const { error: retryInsertError } = await supabase
+          .from('entries')
+          .insert(remainingPayloads);
+        if (retryInsertError && retryInsertError.code !== '23505') {
+          return {
+            ok: false,
+            error: 'Gagal menyalin pos dari bulan sebelumnya.',
+          };
+        }
+        if (!retryInsertError) {
+          copiedCount = remainingPayloads.length;
+        }
+      }
+    } else {
       return {
         ok: false,
         error: 'Gagal menyalin pos dari bulan sebelumnya.',
@@ -296,7 +405,7 @@ export async function copyPreviousMonthSnapshot(
 
   return {
     ok: true,
-    copiedCount: insertPayloads.length,
+    copiedCount,
     updatedCount,
     persistedPrevWalletSnapshot,
     previousPeriod: { year: prevYear, month: prevMonth },

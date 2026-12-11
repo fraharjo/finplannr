@@ -509,13 +509,13 @@ export function NewTransactionView({
             <div className="mt-2.5 flex flex-wrap gap-2">
               <Link
                 href="/kekayaan"
-                className="inline-flex min-h-[36px] items-center rounded-[var(--radius-control)] border border-[#065F46]/30 bg-surface px-3 font-semibold text-[#065F46] hover:bg-canvas"
+                className="inline-flex min-h-[44px] items-center rounded-[var(--radius-control)] border border-[#065F46]/30 bg-surface px-3 font-semibold text-[#065F46] hover:bg-canvas"
               >
                 Lihat Saldo &amp; Neraca
               </Link>
               <Link
                 href="/cashflow"
-                className="inline-flex min-h-[36px] items-center rounded-[var(--radius-control)] border border-[#065F46]/30 bg-surface px-3 font-semibold text-[#065F46] hover:bg-canvas"
+                className="inline-flex min-h-[44px] items-center rounded-[var(--radius-control)] border border-[#065F46]/30 bg-surface px-3 font-semibold text-[#065F46] hover:bg-canvas"
               >
                 Ke Cashflow
               </Link>
@@ -635,7 +635,7 @@ export function NewTransactionView({
                             expenseMethod === 'cash' ? 'cash' : 'bank',
                         })
                       }
-                      className="text-xs font-semibold text-accent hover:underline"
+                      className="inline-flex min-h-[44px] items-center px-1 text-xs font-semibold text-accent hover:underline"
                     >
                       + Tambah dompet
                     </button>
@@ -740,7 +740,7 @@ export function NewTransactionView({
                     onClick={() =>
                       setAddWalletModal({ isOpen: true, initialType: 'bank' })
                     }
-                    className="text-xs font-semibold text-accent hover:underline"
+                    className="inline-flex min-h-[44px] items-center px-1 text-xs font-semibold text-accent hover:underline"
                   >
                     + Tambah bank
                   </button>
@@ -779,7 +779,7 @@ export function NewTransactionView({
                     onClick={() =>
                       setAddWalletModal({ isOpen: true, initialType: 'cash' })
                     }
-                    className="text-xs font-semibold text-accent hover:underline"
+                    className="inline-flex min-h-[44px] items-center px-1 text-xs font-semibold text-accent hover:underline"
                   >
                     + Tambah kas tunai
                   </button>
@@ -867,7 +867,7 @@ export function NewTransactionView({
                     onClick={() =>
                       setAddWalletModal({ isOpen: true, initialType: 'bank' })
                     }
-                    className="text-xs font-semibold text-accent hover:underline"
+                    className="inline-flex min-h-[44px] items-center px-1 text-xs font-semibold text-accent hover:underline"
                   >
                     + Tambah bank
                   </button>

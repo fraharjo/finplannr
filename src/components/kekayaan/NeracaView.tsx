@@ -194,12 +194,12 @@ export function NeracaView({
         return;
       }
 
-      if (currentEntry.amount === targetAmount) {
+      if (inFlightSavePromisesRef.current.has(entryId)) {
+        queuedAmountsRef.current.set(entryId, targetAmount);
         return;
       }
 
-      if (inFlightSavePromisesRef.current.has(entryId)) {
-        queuedAmountsRef.current.set(entryId, targetAmount);
+      if (currentEntry.amount === targetAmount) {
         return;
       }
 
@@ -291,10 +291,17 @@ export function NeracaView({
           if (
             !deletingIdsRef.current.has(entryId) &&
             latestEntry &&
-            !latestEntry.isDeleted &&
-            queuedAmount !== latestEntry.amount
+            !latestEntry.isDeleted
           ) {
-            void persistEntryAmount(entryId, queuedAmount);
+            if (queuedAmount !== latestEntry.amount) {
+              void persistEntryAmount(entryId, queuedAmount);
+            } else {
+              setRowStates((prev) =>
+                prev[entryId]?.status === 'error'
+                  ? { ...prev, [entryId]: { status: 'idle' } }
+                  : prev,
+              );
+            }
           }
         }
       }
@@ -387,10 +394,14 @@ export function NeracaView({
     );
   }
 
-  function handleWalletConflict(latestWallet: WalletDTO, message: string) {
+  function handleWalletSynced(latestWallet: WalletDTO) {
     setWallets((prev) =>
       prev.map((w) => (w.id === latestWallet.id ? latestWallet : w)),
     );
+  }
+
+  function handleWalletConflict(latestWallet: WalletDTO, message: string) {
+    handleWalletSynced(latestWallet);
     setConflictBanner(message);
   }
 
@@ -712,7 +723,7 @@ export function NeracaView({
               type="button"
               onClick={() => setStatusNotice(null)}
               aria-label="Tutup pemberitahuan"
-              className="min-h-[32px] shrink-0 px-2 font-semibold underline"
+              className="min-h-[44px] shrink-0 rounded-[var(--radius-control)] px-2.5 font-semibold underline underline-offset-2"
             >
               Tutup
             </button>
@@ -729,7 +740,7 @@ export function NeracaView({
               type="button"
               onClick={() => setConflictBanner(null)}
               aria-label="Tutup peringatan bentrok"
-              className="min-h-[32px] shrink-0 px-2 font-semibold underline"
+              className="min-h-[44px] shrink-0 rounded-[var(--radius-control)] px-2.5 font-semibold underline underline-offset-2"
             >
               Tutup
             </button>
@@ -746,7 +757,7 @@ export function NeracaView({
               type="button"
               onClick={() => setActionErrorBanner(null)}
               aria-label="Tutup pesan kesalahan"
-              className="min-h-[32px] shrink-0 px-2 font-semibold underline"
+              className="min-h-[44px] shrink-0 rounded-[var(--radius-control)] px-2.5 font-semibold underline underline-offset-2"
             >
               Tutup
             </button>
@@ -1018,6 +1029,7 @@ export function NeracaView({
         onClose={() => setAdjustingWallet(null)}
         onAdjusted={handleWalletAdjusted}
         onConflictWallet={handleWalletConflict}
+        onWalletSynced={handleWalletSynced}
       />
 
       {/* Add Wallet Sheet */}
@@ -1099,7 +1111,7 @@ export function NeracaView({
         <div
           role="status"
           aria-live="polite"
-          className="fixed inset-x-0 bottom-20 z-40 mx-auto flex max-w-md items-center justify-between gap-3 px-4"
+          className="fixed inset-x-0 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-40 mx-auto flex max-w-md items-center justify-between gap-3 px-4"
         >
           <div className="flex w-full items-center justify-between gap-3 rounded-[var(--radius-card)] border border-border bg-text-primary px-4 py-2.5 text-white shadow-md">
             <span className="truncate text-xs font-medium">

@@ -9,6 +9,7 @@ import { createClient } from '@/lib/supabase/server';
 import {
   checkCanLeaveOrDelete,
   isValidUuid,
+  sanitizeRedirectPath,
   validateInviteTokenFormat,
   type HouseholdRole,
 } from './household-rules';
@@ -444,10 +445,23 @@ export async function deleteMyAccountAction(): Promise<HouseholdActionResult> {
 }
 
 /**
- * Signs out the current user and redirects to /login.
+ * Signs out the current user and redirects to /login (preserving an optional safe `next` path).
  */
-export async function signOutAction(): Promise<void> {
+export async function signOutAction(formData?: FormData): Promise<void> {
   const supabase = await createClient();
   await supabase.auth.signOut();
-  redirect('/login');
+
+  const rawNext =
+    formData && typeof formData.get === 'function'
+      ? formData.get('next')
+      : null;
+  const safeNext = sanitizeRedirectPath(
+    typeof rawNext === 'string' ? rawNext : null,
+  );
+
+  const target =
+    safeNext !== '/'
+      ? `/login?next=${encodeURIComponent(safeNext)}`
+      : '/login';
+  redirect(target);
 }

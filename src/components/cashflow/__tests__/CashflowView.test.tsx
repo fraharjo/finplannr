@@ -498,4 +498,78 @@ describe('CashflowView & AddEntrySheet', () => {
       expect(screen.queryByLabelText('Gaji Suami')).toBeNull();
     });
   });
+
+  it('queues and saves reverted original amount when user reverts mid-flight during an active save', async () => {
+    let resolveFirstSave!: (value: unknown) => void;
+    const firstSavePromise = new Promise((resolve) => {
+      resolveFirstSave = resolve;
+    });
+
+    upsertEntryWithVersionMock
+      .mockReturnValueOnce(firstSavePromise)
+      .mockResolvedValueOnce({
+        ok: true,
+        entry: {
+          ...MONTHLY_ENTRIES[0],
+          amount: 10000000,
+          version: 3,
+        },
+      });
+
+    render(
+      <CashflowView
+        householdName="Keluarga Budi"
+        snapshotId="snap-1"
+        year={2026}
+        month={12}
+        initialPeriod="monthly"
+        initialCategories={CATEGORIES}
+        initialMonthlyEntries={MONTHLY_ENTRIES}
+        initialAnnualEntries={ANNUAL_ENTRIES}
+      />,
+    );
+
+    const gajiInput = screen.getByLabelText('Gaji Suami') as HTMLInputElement;
+
+    // 1. Change 10.000.000 -> 12.000.000 and trigger save #1 (stays in-flight)
+    fireEvent.change(gajiInput, { target: { value: '12000000' } });
+    fireEvent.blur(gajiInput);
+
+    expect(upsertEntryWithVersionMock).toHaveBeenCalledTimes(1);
+    expect(upsertEntryWithVersionMock).toHaveBeenNthCalledWith(1, {
+      id: 'entry-gaji',
+      amount: 12000000,
+      expectedVersion: 1,
+    });
+
+    // 2. While save #1 is in-flight, user edits to 14.000.000 then reverts back to original 10.000.000
+    fireEvent.change(gajiInput, { target: { value: '14000000' } });
+    fireEvent.blur(gajiInput);
+    fireEvent.change(gajiInput, { target: { value: '10000000' } });
+    fireEvent.blur(gajiInput);
+
+    expect(upsertEntryWithVersionMock).toHaveBeenCalledTimes(1);
+
+    // 3. Save #1 resolves with amount 12.000.000 and version 2 -> queued revert to 10.000.000 must fire with version 2
+    await act(async () => {
+      resolveFirstSave({
+        ok: true,
+        entry: {
+          ...MONTHLY_ENTRIES[0],
+          amount: 12000000,
+          version: 2,
+        },
+      });
+    });
+
+    await waitFor(() => {
+      expect(upsertEntryWithVersionMock).toHaveBeenCalledTimes(2);
+    });
+    expect(upsertEntryWithVersionMock).toHaveBeenNthCalledWith(2, {
+      id: 'entry-gaji',
+      amount: 10000000,
+      expectedVersion: 2,
+    });
+    expect(gajiInput.value).toBe('10.000.000');
+  });
 });

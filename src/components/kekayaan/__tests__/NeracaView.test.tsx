@@ -314,4 +314,139 @@ describe('NeracaView', () => {
       expect(screen.getByText('Rp 13.750.000')).toBeTruthy();
     });
   });
+
+  it('queues and saves reverted original amount when user reverts mid-flight during an active save', async () => {
+    let resolveFirstSave!: (value: unknown) => void;
+    const firstSavePromise = new Promise((resolve) => {
+      resolveFirstSave = resolve;
+    });
+
+    upsertEntryWithVersionMock
+      .mockReturnValueOnce(firstSavePromise)
+      .mockResolvedValueOnce({
+        ok: true,
+        entry: {
+          ...ENTRIES[0],
+          amount: 5000000,
+          version: 3,
+        },
+      });
+
+    render(
+      <NeracaView
+        householdName="Keluarga Raharjo"
+        snapshotId="snap-1"
+        year={2026}
+        month={12}
+        isActiveMonth={true}
+        initialCategories={CATEGORIES}
+        initialEntries={ENTRIES}
+        initialWallets={WALLETS}
+      />,
+    );
+
+    const depositoInput = screen.getByLabelText(
+      'Nominal Deposito',
+    ) as HTMLInputElement;
+
+    // 1. Change 5.000.000 -> 7.000.000 and blur (in-flight at version 1)
+    fireEvent.change(depositoInput, { target: { value: '7000000' } });
+    fireEvent.blur(depositoInput);
+
+    expect(upsertEntryWithVersionMock).toHaveBeenCalledTimes(1);
+
+    // 2. While save #1 is in-flight, revert back to pre-flight 5.000.000
+    fireEvent.change(depositoInput, { target: { value: '5000000' } });
+    fireEvent.blur(depositoInput);
+    expect(upsertEntryWithVersionMock).toHaveBeenCalledTimes(1);
+
+    // 3. Resolve save #1 with version 2 -> queued revert to 5.000.000 must run with expectedVersion: 2
+    await act(async () => {
+      resolveFirstSave({
+        ok: true,
+        entry: {
+          ...ENTRIES[0],
+          amount: 7000000,
+          version: 2,
+        },
+      });
+    });
+
+    await waitFor(() => {
+      expect(upsertEntryWithVersionMock).toHaveBeenCalledTimes(2);
+    });
+    expect(upsertEntryWithVersionMock).toHaveBeenNthCalledWith(2, {
+      id: 'entry-deposito',
+      amount: 5000000,
+      expectedVersion: 2,
+    });
+  });
+
+  it('syncs post-rollback latestWallet version in AdjustBalanceSheet so immediate retry succeeds', async () => {
+    adjustWalletBalanceMock
+      .mockResolvedValueOnce({
+        ok: false,
+        latestWallet: {
+          ...WALLETS[1],
+          balance: 500000,
+          version: 4,
+        },
+        error: 'Gagal menyimpan catatan penyesuaian saldo.',
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        delta: -100000,
+        wallet: {
+          ...WALLETS[1],
+          balance: 400000,
+          version: 5,
+        },
+      });
+
+    render(
+      <NeracaView
+        householdName="Keluarga Raharjo"
+        snapshotId="snap-1"
+        year={2026}
+        month={12}
+        isActiveMonth={true}
+        initialCategories={CATEGORIES}
+        initialEntries={ENTRIES}
+        initialWallets={WALLETS}
+      />,
+    );
+
+    const adjustButtons = screen.getAllByRole('button', {
+      name: 'Sesuaikan saldo',
+    });
+    fireEvent.click(adjustButtons[1]); // Kas Tunai (v2)
+
+    fireEvent.change(screen.getByLabelText('Saldo aktual saat ini'), {
+      target: { value: '400000' },
+    });
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Simpan Penyesuaian' }),
+    );
+
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(adjustWalletBalanceMock).toHaveBeenNthCalledWith(1, {
+      walletId: 'wallet-cash',
+      actualBalance: 400000,
+      expectedVersion: 2,
+    });
+
+    // Immediate retry must send post-rollback version 4 (not stale version 2)
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Simpan Penyesuaian' }),
+    );
+
+    await waitFor(() => {
+      expect(adjustWalletBalanceMock).toHaveBeenNthCalledWith(2, {
+        walletId: 'wallet-cash',
+        actualBalance: 400000,
+        expectedVersion: 4,
+      });
+    });
+  });
 });

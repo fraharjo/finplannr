@@ -11,6 +11,7 @@ export interface AdjustBalanceSheetProps {
   onClose: () => void;
   onAdjusted: (updatedWallet: WalletDTO, delta: number) => void;
   onConflictWallet: (latestWallet: WalletDTO, message: string) => void;
+  onWalletSynced?: (latestWallet: WalletDTO) => void;
 }
 
 function formatSignedDelta(delta: number): string {
@@ -28,6 +29,7 @@ function AdjustBalanceSheetContent({
   onClose,
   onAdjusted,
   onConflictWallet,
+  onWalletSynced,
 }: Omit<AdjustBalanceSheetProps, 'wallet'> & { wallet: WalletDTO }) {
   const titleId = useId();
   const closeButtonRef = useRef<HTMLButtonElement>(null);
@@ -81,15 +83,18 @@ function AdjustBalanceSheetContent({
         return;
       }
 
-      if (result.conflict && result.latestWallet) {
+      if (result.latestWallet) {
         setTrackedWallet(result.latestWallet);
-        setActualBalance(Math.max(0, result.latestWallet.balance));
-        const message =
-          result.error ??
-          'Saldo dompet baru saja diperbarui oleh pasangan Anda. Nilai terbaru dimuat.';
-        setErrorMessage(message);
-        onConflictWallet(result.latestWallet, message);
-        return;
+        if (result.conflict) {
+          setActualBalance(Math.max(0, result.latestWallet.balance));
+          const message =
+            result.error ??
+            'Saldo dompet baru saja diperbarui oleh pasangan Anda. Nilai terbaru dimuat.';
+          setErrorMessage(message);
+          onConflictWallet(result.latestWallet, message);
+          return;
+        }
+        onWalletSynced?.(result.latestWallet);
       }
 
       setErrorMessage(
