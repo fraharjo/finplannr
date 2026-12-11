@@ -1,8 +1,10 @@
 'use server';
 
 import { randomBytes } from 'node:crypto';
+import { createClient as createSupabaseAdminClient } from '@supabase/supabase-js';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
+import { getSupabaseEnv } from '@/lib/supabase/env';
 import { createClient } from '@/lib/supabase/server';
 import {
   checkCanLeaveOrDelete,
@@ -405,9 +407,39 @@ export async function deleteMyAccountAction(): Promise<HouseholdActionResult> {
     return { ok: false, error: mapSupabaseRpcError(error.message) };
   }
 
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  let adminDeleteError: string | null = null;
+  if (serviceRoleKey) {
+    const { supabaseUrl } = getSupabaseEnv();
+    const adminClient = createSupabaseAdminClient(supabaseUrl, serviceRoleKey, {
+      auth: {
+        autoRefreshToken: false,
+        persistSession: false,
+      },
+    });
+    const { error: deleteUserError } = await adminClient.auth.admin.deleteUser(user.id);
+    if (deleteUserError) {
+      const isAlreadyDeleted =
+        deleteUserError.status === 404 ||
+        deleteUserError.message.toLowerCase().includes('not found');
+      if (!isAlreadyDeleted) {
+        adminDeleteError = deleteUserError.message;
+      }
+    }
+  }
+
   await supabase.auth.signOut();
   revalidatePath('/');
   revalidatePath('/keluarga');
+
+  if (adminDeleteError) {
+    return {
+      ok: false,
+      error:
+        'Data keanggotaan sudah dihapus dan sesi ditutup, tetapi penghapusan akun autentikasi gagal. Silakan hubungi pengelola.',
+    };
+  }
+
   return { ok: true, redirectTo: '/login?deleted=1' };
 }
 

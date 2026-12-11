@@ -4,16 +4,24 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const {
   createClientMock,
+  createAdminClientMock,
+  deleteUserAdminMock,
   revalidatePathMock,
   redirectMock,
 } = vi.hoisted(() => ({
   createClientMock: vi.fn(),
+  createAdminClientMock: vi.fn(),
+  deleteUserAdminMock: vi.fn(),
   revalidatePathMock: vi.fn(),
   redirectMock: vi.fn(),
 }));
 
 vi.mock('@/lib/supabase/server', () => ({
   createClient: createClientMock,
+}));
+
+vi.mock('@supabase/supabase-js', () => ({
+  createClient: createAdminClientMock,
 }));
 
 vi.mock('next/cache', () => ({
@@ -199,6 +207,14 @@ describe('sanitizeRedirectPath', () => {
 describe('Household server actions', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+    createAdminClientMock.mockReturnValue({
+      auth: {
+        admin: {
+          deleteUser: deleteUserAdminMock,
+        },
+      },
+    });
   });
 
   it('rejects leaveHouseholdAction and deleteMyAccountAction when owner has other members', async () => {
@@ -303,16 +319,79 @@ describe('Household server actions', () => {
     expect(selfTransfer.ok).toBe(false);
     expect(rpcMock).not.toHaveBeenCalled();
   });
+
+  it('deletes auth.users via admin client when SUPABASE_SERVICE_ROLE_KEY is configured and skips when absent', async () => {
+    const rpcMock = vi.fn(async () => ({ error: null }));
+    const signOutMock = vi.fn(async () => ({ error: null }));
+    const maybeSingleMock = vi.fn(async () => ({
+      data: { household_id: 'hh-1', role: 'member' },
+      error: null,
+    }));
+    const countEqMock = vi.fn(async () => ({ count: 2, error: null }));
+
+    createClientMock.mockResolvedValue({
+      auth: {
+        getUser: async () => ({
+          data: { user: { id: 'user-member-1', user_metadata: {} } },
+          error: null,
+        }),
+        signOut: signOutMock,
+      },
+      from: () => ({
+        select: (_cols: string, opts?: { count?: string; head?: boolean }) =>
+          opts?.head
+            ? { eq: countEqMock }
+            : { eq: () => ({ maybeSingle: maybeSingleMock }) },
+      }),
+      rpc: rpcMock,
+    });
+
+    // Without SUPABASE_SERVICE_ROLE_KEY: completes RPC + signOut cleanly without admin client
+    const withoutKeyResult = await deleteMyAccountAction();
+    expect(withoutKeyResult).toEqual({ ok: true, redirectTo: '/login?deleted=1' });
+    expect(rpcMock).toHaveBeenCalledWith('delete_my_account');
+    expect(createAdminClientMock).not.toHaveBeenCalled();
+    expect(signOutMock).toHaveBeenCalledTimes(1);
+
+    // With SUPABASE_SERVICE_ROLE_KEY: calls auth.admin.deleteUser(user.id)
+    const prevUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const prevAnon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://example.supabase.co';
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'anon-key';
+    process.env.SUPABASE_SERVICE_ROLE_KEY = 'service-role-secret';
+    deleteUserAdminMock.mockResolvedValue({ data: { user: null }, error: null });
+
+    try {
+      const withKeyResult = await deleteMyAccountAction();
+      expect(withKeyResult).toEqual({ ok: true, redirectTo: '/login?deleted=1' });
+      expect(createAdminClientMock).toHaveBeenCalledWith(
+        'https://example.supabase.co',
+        'service-role-secret',
+        expect.objectContaining({
+          auth: { autoRefreshToken: false, persistSession: false },
+        }),
+      );
+      expect(deleteUserAdminMock).toHaveBeenCalledWith('user-member-1');
+      expect(signOutMock).toHaveBeenCalledTimes(2);
+    } finally {
+      delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+      if (prevUrl === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+      else process.env.NEXT_PUBLIC_SUPABASE_URL = prevUrl;
+      if (prevAnon === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+      else process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = prevAnon;
+    }
+  });
 });
 
 describe('SQL migration 0002_household_leave_and_delete.sql', () => {
-  it('defines owner self-delete RLS tightening, GUC reset, leave_household, and delete_my_account RPCs', () => {
+  it('defines owner self-delete RLS tightening on households and members, GUC reset, leave_household, and delete_my_account RPCs', () => {
     const sqlPath = path.resolve(
       import.meta.dirname,
       '../../../../supabase/migrations/0002_household_leave_and_delete.sql',
     );
     const sql = readFileSync(sqlPath, 'utf8');
 
+    expect(sql).toContain('households_delete_owner');
     expect(sql).toContain('household_members_delete_self_or_owner');
     expect(sql).toContain('household_member_count');
     expect(sql).toContain("set_config('finplannr.allow_membership_mutation', '', true)");

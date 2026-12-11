@@ -17,6 +17,17 @@ as $$
   where hm.household_id = p_household_id;
 $$;
 
+drop policy if exists households_delete_owner on public.households;
+
+create policy households_delete_owner
+  on public.households for delete
+  to authenticated
+  using (
+    id = public.current_user_household_id()
+    and public.is_household_owner(id)
+    and public.household_member_count(id) <= 1
+  );
+
 drop policy if exists household_members_delete_self_or_owner on public.household_members;
 
 create policy household_members_delete_self_or_owner
