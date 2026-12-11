@@ -1,0 +1,185 @@
+'use client';
+
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { type ReactNode, useCallback, useRef, useState } from 'react';
+import { AddTransactionSheet } from './AddTransactionSheet';
+
+interface NavTab {
+  href: string;
+  label: string;
+  isActive: (pathname: string) => boolean;
+  icon: (active: boolean) => ReactNode;
+}
+
+const LEFT_TABS: NavTab[] = [
+  {
+    href: '/',
+    label: 'Beranda',
+    isActive: (pathname) => pathname === '/' || pathname.startsWith('/resume'),
+    icon: (active) => (
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 20 20"
+        fill="none"
+        className="h-5 w-5"
+        stroke="currentColor"
+        strokeWidth={active ? 2 : 1.65}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <path d="M3 9.25 10 3.5l7 5.75V16.5a1 1 0 0 1-1 1h-4v-5H8v5H4a1 1 0 0 1-1-1V9.25Z" />
+      </svg>
+    ),
+  },
+  {
+    href: '/cashflow',
+    label: 'Cashflow',
+    isActive: (pathname) => pathname.startsWith('/cashflow'),
+    icon: (active) => (
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 20 20"
+        fill="none"
+        className="h-5 w-5"
+        stroke="currentColor"
+        strokeWidth={active ? 2 : 1.65}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <path d="M4 6.5h12" />
+        <path d="M13 3.5 16 6.5l-3 3" />
+        <path d="M16 13.5H4" />
+        <path d="M7 10.5 4 13.5l3 3" />
+      </svg>
+    ),
+  },
+];
+
+const RIGHT_TABS: NavTab[] = [
+  {
+    href: '/kekayaan',
+    label: 'Kekayaan',
+    isActive: (pathname) => pathname.startsWith('/kekayaan'),
+    icon: (active) => (
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 20 20"
+        fill="none"
+        className="h-5 w-5"
+        stroke="currentColor"
+        strokeWidth={active ? 2 : 1.65}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <path d="M3.5 6.5A1.5 1.5 0 0 1 5 5h10a1.5 1.5 0 0 1 1.5 1.5v8A1.5 1.5 0 0 1 15 16H5a1.5 1.5 0 0 1-1.5-1.5v-8Z" />
+        <path d="M13 10.5h3.5" />
+      </svg>
+    ),
+  },
+  {
+    href: '/check-up',
+    label: 'Check Up',
+    isActive: (pathname) => pathname.startsWith('/check-up'),
+    icon: (active) => (
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 20 20"
+        fill="none"
+        className="h-5 w-5"
+        stroke="currentColor"
+        strokeWidth={active ? 2 : 1.65}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <path d="M3 10.5h3.2l1.8-4.5 3.5 8 2-3.5H17" />
+      </svg>
+    ),
+  },
+];
+
+function NavTabLink({ tab, pathname }: { tab: NavTab; pathname: string }) {
+  const active = tab.isActive(pathname);
+
+  return (
+    <Link
+      href={tab.href}
+      aria-current={active ? 'page' : undefined}
+      className={[
+        'relative flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-[var(--radius-control)] px-1 py-1 text-[11px] leading-tight transition-colors',
+        active
+          ? 'font-bold text-accent'
+          : 'font-medium text-text-secondary hover:bg-canvas hover:text-text-primary',
+      ].join(' ')}
+    >
+      {active && (
+        <span
+          aria-hidden="true"
+          className="absolute top-0 h-0.5 w-6 rounded-full bg-accent"
+        />
+      )}
+      {tab.icon(active)}
+      <span className="truncate">{tab.label}</span>
+    </Link>
+  );
+}
+
+/**
+ * Symmetrical 5-slot mobile bottom navigation bar with a centered Cobalt `+`
+ * action button that opens AddTransactionSheet.
+ */
+export function BottomNav() {
+  const pathname = usePathname() ?? '/';
+  const [isSheetOpen, setIsSheetOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+
+  const handleCloseSheet = useCallback(() => {
+    setIsSheetOpen(false);
+    triggerRef.current?.focus();
+  }, []);
+
+  return (
+    <>
+      <nav
+        aria-label="Navigasi utama"
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface shadow-[0_-1px_8px_rgba(15,23,42,0.04)]"
+      >
+        <div className="mx-auto grid max-w-md grid-cols-5 items-center gap-1 px-2 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))]">
+          {LEFT_TABS.map((tab) => (
+            <NavTabLink key={tab.href} tab={tab} pathname={pathname} />
+          ))}
+
+          <div className="flex items-center justify-center">
+            <button
+              ref={triggerRef}
+              type="button"
+              onClick={() => setIsSheetOpen(true)}
+              aria-label="Catat transaksi baru"
+              aria-expanded={isSheetOpen}
+              aria-haspopup="dialog"
+              className="inline-flex h-11 w-11 items-center justify-center rounded-[var(--radius-control)] bg-accent text-white transition-colors hover:bg-[#1E3A8A] active:bg-[#172554]"
+            >
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 20 20"
+                fill="none"
+                className="h-5 w-5"
+                stroke="currentColor"
+                strokeWidth={2.25}
+                strokeLinecap="round"
+              >
+                <path d="M10 4.5v11M4.5 10h11" />
+              </svg>
+            </button>
+          </div>
+
+          {RIGHT_TABS.map((tab) => (
+            <NavTabLink key={tab.href} tab={tab} pathname={pathname} />
+          ))}
+        </div>
+      </nav>
+
+      <AddTransactionSheet isOpen={isSheetOpen} onClose={handleCloseSheet} />
+    </>
+  );
+}
