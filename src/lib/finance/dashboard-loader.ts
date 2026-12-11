@@ -126,7 +126,10 @@ export async function loadDashboardData(params?: {
     .maybeSingle();
 
   if (membershipError) {
-    throw new Error('Failed to load household membership');
+    console.error('[dashboard-loader] membershipError:', membershipError);
+    throw new Error(
+      `Failed to load household membership: ${membershipError.message ?? 'unknown'}`,
+    );
   }
 
   if (!membership?.household_id) {
