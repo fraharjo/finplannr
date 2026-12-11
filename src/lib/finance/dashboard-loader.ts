@@ -119,11 +119,15 @@ export async function loadDashboardData(params?: {
     return { status: 'unauthenticated' };
   }
 
-  const { data: membership } = await supabase
+  const { data: membership, error: membershipError } = await supabase
     .from('household_members')
     .select('household_id')
     .eq('user_id', user.id)
     .maybeSingle();
+
+  if (membershipError) {
+    throw new Error('Failed to load household membership');
+  }
 
   if (!membership?.household_id) {
     return { status: 'no_household' };
@@ -140,12 +144,12 @@ export async function loadDashboardData(params?: {
   const prevMonth = month === 1 ? 12 : month - 1;
 
   const [
-    { data: household },
+    { data: household, error: householdError },
     { data: initialCategories, error: categoriesError },
     { data: walletRows, error: walletsError },
     { data: snapshotRows, error: snapshotsError },
-    { data: annualNonZeroRows },
-    { data: recentTxRows },
+    { data: annualNonZeroRows, error: annualNonZeroError },
+    { data: recentTxRows, error: recentTxError },
   ] = await Promise.all([
     supabase
       .from('households')
@@ -188,6 +192,9 @@ export async function loadDashboardData(params?: {
       .limit(5),
   ]);
 
+  if (householdError) {
+    throw new Error('Failed to load household');
+  }
   if (categoriesError) {
     throw new Error('Failed to load household categories');
   }
@@ -196,6 +203,12 @@ export async function loadDashboardData(params?: {
   }
   if (snapshotsError) {
     throw new Error('Failed to load household snapshots');
+  }
+  if (annualNonZeroError) {
+    throw new Error('Failed to load annual cashflow check');
+  }
+  if (recentTxError) {
+    throw new Error('Failed to load recent transactions');
   }
 
   let categoryRows = (initialCategories ?? []) as RawCategoryRow[];
@@ -222,9 +235,13 @@ export async function loadDashboardData(params?: {
   const existingCurrentSnapshot = snapshots.find(
     (s) => s.year === year && s.month === month,
   );
-  const currentSnapshotId =
-    existingCurrentSnapshot?.id ??
-    (await ensureSnapshotId(supabase, householdId, year, month));
+  let currentSnapshotId: string | null = existingCurrentSnapshot?.id ?? null;
+  if (!currentSnapshotId && isActiveMonth) {
+    currentSnapshotId = await ensureSnapshotId(supabase, householdId, year, month);
+    if (!currentSnapshotId) {
+      throw new Error('Failed to resolve active monthly snapshot');
+    }
+  }
   const prevSnapshot = snapshots.find(
     (s) => s.year === prevYear && s.month === prevMonth,
   );
@@ -419,11 +436,14 @@ export async function loadDashboardData(params?: {
     );
 
   if (missingEntryIds.length > 0) {
-    const { data: extraEntries } = await supabase
+    const { data: extraEntries, error: extraEntriesError } = await supabase
       .from('entries')
       .select('id, name')
       .eq('household_id', householdId)
       .in('id', Array.from(new Set(missingEntryIds)));
+    if (extraEntriesError) {
+      throw new Error('Failed to load transaction entry labels');
+    }
     for (const row of extraEntries ?? []) {
       entryById.set(row.id as string, {
         id: row.id as string,
