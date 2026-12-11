@@ -270,11 +270,35 @@ export async function upsertEntryWithVersion(
       updatePayload.amount = normalizedAmount;
     }
 
-    if (input.isMortgage !== undefined) {
-      updatePayload.is_mortgage = Boolean(input.isMortgage);
+    let currentEntry: CashflowEntryDTO | null = null;
+    if (input.isMortgage !== undefined || input.name !== undefined) {
+      currentEntry = await fetchLatestEntry(supabase, input.id, householdId);
+      if (!currentEntry) {
+        return { ok: false, error: 'Pos tidak ditemukan.' };
+      }
     }
 
-    if (input.name !== undefined) {
+    if (input.isMortgage !== undefined && currentEntry) {
+      const { data: existingCategory, error: categoryError } = await supabase
+        .from('categories')
+        .select('group_key, resume_bucket')
+        .eq('id', currentEntry.categoryId)
+        .eq('household_id', householdId)
+        .maybeSingle();
+
+      if (categoryError || !existingCategory) {
+        return { ok: false, error: 'Kelompok pos tidak ditemukan.' };
+      }
+
+      updatePayload.is_mortgage = isMortgageCapableGroup(
+        existingCategory.group_key as string,
+        existingCategory.resume_bucket as string,
+      )
+        ? Boolean(input.isMortgage)
+        : false;
+    }
+
+    if (input.name !== undefined && currentEntry) {
       const cleaned = cleanEntryName(input.name);
       if (!cleaned) {
         return { ok: false, error: 'Nama pos wajib diisi.' };
@@ -283,10 +307,6 @@ export async function upsertEntryWithVersion(
         return { ok: false, error: 'Nama pos maksimal 120 karakter.' };
       }
 
-      const currentEntry = await fetchLatestEntry(supabase, input.id, householdId);
-      if (!currentEntry) {
-        return { ok: false, error: 'Pos tidak ditemukan.' };
-      }
       const scopeEntries = await fetchScopeActiveEntries(supabase, {
         householdId,
         categoryId: currentEntry.categoryId,
@@ -379,8 +399,21 @@ export async function upsertEntryWithVersion(
     resolvedSnapshotId = null;
     resolvedYear = input.year;
   } else {
-    if (input.snapshotId && isValidUuid(input.snapshotId)) {
-      resolvedSnapshotId = input.snapshotId;
+    if (input.snapshotId) {
+      if (!isValidUuid(input.snapshotId)) {
+        return { ok: false, error: 'Periode bulan cashflow tidak valid.' };
+      }
+      const { data: ownedSnapshot, error: snapshotError } = await supabase
+        .from('snapshots')
+        .select('id')
+        .eq('id', input.snapshotId)
+        .eq('household_id', householdId)
+        .maybeSingle();
+
+      if (snapshotError || !ownedSnapshot?.id) {
+        return { ok: false, error: 'Periode bulan cashflow tidak ditemukan.' };
+      }
+      resolvedSnapshotId = ownedSnapshot.id as string;
     } else if (
       typeof input.year === 'number' &&
       typeof input.month === 'number' &&

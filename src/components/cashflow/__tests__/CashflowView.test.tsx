@@ -361,4 +361,141 @@ describe('CashflowView & AddEntrySheet', () => {
       expect(screen.getByLabelText('KPR Apartemen')).toBeTruthy();
     });
   });
+
+  it('uses updated version synchronously when queued auto-save runs after an in-flight save resolves', async () => {
+    let resolveFirstSave!: (value: unknown) => void;
+    const firstSavePromise = new Promise((resolve) => {
+      resolveFirstSave = resolve;
+    });
+
+    upsertEntryWithVersionMock
+      .mockReturnValueOnce(firstSavePromise)
+      .mockResolvedValueOnce({
+        ok: true,
+        entry: {
+          ...MONTHLY_ENTRIES[0],
+          amount: 14000000,
+          version: 3,
+        },
+      });
+
+    render(
+      <CashflowView
+        householdName="Keluarga Budi"
+        snapshotId="snap-1"
+        year={2026}
+        month={12}
+        initialPeriod="monthly"
+        initialCategories={CATEGORIES}
+        initialMonthlyEntries={MONTHLY_ENTRIES}
+        initialAnnualEntries={ANNUAL_ENTRIES}
+      />,
+    );
+
+    const gajiInput = screen.getByLabelText('Gaji Suami') as HTMLInputElement;
+
+    // Start first in-flight save for 12.000.000 at version 1
+    fireEvent.change(gajiInput, { target: { value: '12000000' } });
+    fireEvent.blur(gajiInput);
+
+    expect(upsertEntryWithVersionMock).toHaveBeenCalledTimes(1);
+    expect(upsertEntryWithVersionMock).toHaveBeenNthCalledWith(1, {
+      id: 'entry-gaji',
+      amount: 12000000,
+      expectedVersion: 1,
+    });
+
+    // Queue a second save for 14.000.000 while first save is still in-flight
+    fireEvent.change(gajiInput, { target: { value: '14000000' } });
+    fireEvent.blur(gajiInput);
+    expect(upsertEntryWithVersionMock).toHaveBeenCalledTimes(1);
+
+    // Resolve first save -> queued second save should immediately read version 2 synchronously
+    await act(async () => {
+      resolveFirstSave({
+        ok: true,
+        entry: {
+          ...MONTHLY_ENTRIES[0],
+          amount: 12000000,
+          version: 2,
+        },
+      });
+    });
+
+    await waitFor(() => {
+      expect(upsertEntryWithVersionMock).toHaveBeenCalledTimes(2);
+    });
+    expect(upsertEntryWithVersionMock).toHaveBeenNthCalledWith(2, {
+      id: 'entry-gaji',
+      amount: 14000000,
+      expectedVersion: 2,
+    });
+  });
+
+  it('waits for in-flight blur auto-save and uses latest version when confirming delete', async () => {
+    let resolveInFlightSave!: (value: unknown) => void;
+    const inFlightSavePromise = new Promise((resolve) => {
+      resolveInFlightSave = resolve;
+    });
+
+    upsertEntryWithVersionMock.mockReturnValueOnce(inFlightSavePromise);
+    softDeleteEntryMock.mockResolvedValueOnce({
+      ok: true,
+      entry: {
+        ...MONTHLY_ENTRIES[0],
+        amount: 12000000,
+        isDeleted: true,
+        deletedBy: 'user-1',
+        deletedAt: '2026-12-11T08:45:00Z',
+        version: 3,
+      },
+    });
+
+    render(
+      <CashflowView
+        householdName="Keluarga Budi"
+        snapshotId="snap-1"
+        year={2026}
+        month={12}
+        initialPeriod="monthly"
+        initialCategories={CATEGORIES}
+        initialMonthlyEntries={MONTHLY_ENTRIES}
+        initialAnnualEntries={ANNUAL_ENTRIES}
+      />,
+    );
+
+    const gajiInput = screen.getByLabelText('Gaji Suami') as HTMLInputElement;
+    fireEvent.change(gajiInput, { target: { value: '12000000' } });
+    fireEvent.blur(gajiInput);
+
+    // Open delete modal while blur save is still in-flight (dialog opened at version 1)
+    fireEvent.click(screen.getByRole('button', { name: 'Hapus pos Gaji Suami' }));
+    expect(screen.getByText('Hapus pos ini?')).toBeTruthy();
+
+    // Confirm delete while save is in-flight
+    fireEvent.click(screen.getByRole('button', { name: 'Hapus' }));
+    expect(softDeleteEntryMock).not.toHaveBeenCalled();
+
+    // Resolve in-flight save with version 2 -> delete should proceed with expectedVersion: 2
+    await act(async () => {
+      resolveInFlightSave({
+        ok: true,
+        entry: {
+          ...MONTHLY_ENTRIES[0],
+          amount: 12000000,
+          version: 2,
+        },
+      });
+    });
+
+    await waitFor(() => {
+      expect(softDeleteEntryMock).toHaveBeenCalledWith({
+        id: 'entry-gaji',
+        expectedVersion: 2,
+      });
+    });
+    await waitFor(() => {
+      expect(screen.queryByLabelText('Gaji Suami')).toBeNull();
+    });
+  });
 });

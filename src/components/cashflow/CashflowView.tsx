@@ -141,7 +141,8 @@ export function CashflowView({
     Map<string, ReturnType<typeof setTimeout>>
   >(new Map());
   const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const inFlightSavesRef = useRef<Set<string>>(new Set());
+  const inFlightSavePromisesRef = useRef<Map<string, Promise<void>>>(new Map());
+  const deletingIdsRef = useRef<Set<string>>(new Set());
   const queuedAmountsRef = useRef<Map<string, number>>(new Map());
   const draftAmountsRef = useRef<Record<string, number>>(draftAmounts);
   const monthlyEntriesRef = useRef<CashflowEntryDTO[]>(monthlyEntries);
@@ -205,14 +206,22 @@ export function CashflowView({
     };
 
     if (updated.snapshotId !== null) {
-      setMonthlyEntries(updater);
+      const next = updater(monthlyEntriesRef.current);
+      monthlyEntriesRef.current = next;
+      setMonthlyEntries(next);
     } else {
-      setAnnualEntries(updater);
+      const next = updater(annualEntriesRef.current);
+      annualEntriesRef.current = next;
+      setAnnualEntries(next);
     }
   }, []);
 
   const persistEntryAmount = useCallback(
     async (entryId: string, targetAmount: number) => {
+      if (deletingIdsRef.current.has(entryId)) {
+        return;
+      }
+
       const currentEntry = findEntryById(entryId);
       if (!currentEntry || currentEntry.isDeleted) {
         return;
@@ -222,87 +231,104 @@ export function CashflowView({
         return;
       }
 
-      if (inFlightSavesRef.current.has(entryId)) {
+      if (inFlightSavePromisesRef.current.has(entryId)) {
         queuedAmountsRef.current.set(entryId, targetAmount);
         return;
       }
 
-      inFlightSavesRef.current.add(entryId);
-      setRowStates((prev) => ({ ...prev, [entryId]: { status: 'saving' } }));
+      const savePromise = (async () => {
+        setRowStates((prev) => ({ ...prev, [entryId]: { status: 'saving' } }));
 
-      try {
-        const result = await upsertEntryWithVersion({
-          id: entryId,
-          amount: targetAmount,
-          expectedVersion: currentEntry.version,
-        });
+        try {
+          const result = await upsertEntryWithVersion({
+            id: entryId,
+            amount: targetAmount,
+            expectedVersion: currentEntry.version,
+          });
 
-        if (result.ok && result.entry) {
-          replaceEntryInState(result.entry);
+          if (result.ok && result.entry) {
+            replaceEntryInState(result.entry);
 
-          const savedTimer = savedStatusTimersRef.current.get(entryId);
-          if (savedTimer) {
-            clearTimeout(savedTimer);
-          }
+            const savedTimer = savedStatusTimersRef.current.get(entryId);
+            if (savedTimer) {
+              clearTimeout(savedTimer);
+            }
 
-          setRowStates((prev) => ({
-            ...prev,
-            [entryId]: { status: 'saved' },
-          }));
-
-          const clearTimer = setTimeout(() => {
-            setRowStates((prev) => {
-              if (prev[entryId]?.status !== 'saved') {
-                return prev;
-              }
-              return { ...prev, [entryId]: { status: 'idle' } };
-            });
-          }, 2500);
-          savedStatusTimersRef.current.set(entryId, clearTimer);
-        } else if (result.conflict && result.latest) {
-          const latest = result.latest;
-          queuedAmountsRef.current.delete(entryId);
-          replaceEntryInState(latest);
-
-          if (!latest.isDeleted) {
-            setDraftAmounts((prev) => ({
+            setRowStates((prev) => ({
               ...prev,
-              [entryId]: latest.amount,
+              [entryId]: { status: 'saved' },
             }));
+
+            const clearTimer = setTimeout(() => {
+              setRowStates((prev) => {
+                if (prev[entryId]?.status !== 'saved') {
+                  return prev;
+                }
+                return { ...prev, [entryId]: { status: 'idle' } };
+              });
+            }, 2500);
+            savedStatusTimersRef.current.set(entryId, clearTimer);
+          } else if (result.conflict && result.latest) {
+            const latest = result.latest;
+            queuedAmountsRef.current.delete(entryId);
+            replaceEntryInState(latest);
+
+            if (!latest.isDeleted) {
+              setDraftAmounts((prev) => ({
+                ...prev,
+                [entryId]: latest.amount,
+              }));
+              setRowStates((prev) => ({
+                ...prev,
+                [entryId]: {
+                  status: 'conflict',
+                  message: 'Bentrok, nilai terbaru dimuat',
+                },
+              }));
+            }
+
+            setConflictBanner(
+              latest.isDeleted
+                ? `Pos "${latest.name}" baru saja dihapus oleh pasangan Anda.`
+                : `Perubahan pada "${latest.name}" bentrok dengan pembaruan pasangan Anda. Nilai terbaru (Rp ${formatRupiah(latest.amount)}) telah dimuat.`,
+            );
+          } else {
             setRowStates((prev) => ({
               ...prev,
               [entryId]: {
-                status: 'conflict',
-                message: 'Bentrok, nilai terbaru dimuat',
+                status: 'error',
+                message: result.error ?? 'Gagal menyimpan',
               },
             }));
           }
-
-          setConflictBanner(
-            latest.isDeleted
-              ? `Pos "${latest.name}" baru saja dihapus oleh pasangan Anda.`
-              : `Perubahan pada "${latest.name}" bentrok dengan pembaruan pasangan Anda. Nilai terbaru (Rp ${formatRupiah(latest.amount)}) telah dimuat.`,
-          );
-        } else {
+        } catch {
           setRowStates((prev) => ({
             ...prev,
-            [entryId]: {
-              status: 'error',
-              message: result.error ?? 'Gagal menyimpan',
-            },
+            [entryId]: { status: 'error', message: 'Koneksi bermasalah' },
           }));
         }
-      } catch {
-        setRowStates((prev) => ({
-          ...prev,
-          [entryId]: { status: 'error', message: 'Koneksi bermasalah' },
-        }));
+      })();
+
+      inFlightSavePromisesRef.current.set(entryId, savePromise);
+
+      try {
+        await savePromise;
       } finally {
-        inFlightSavesRef.current.delete(entryId);
+        if (inFlightSavePromisesRef.current.get(entryId) === savePromise) {
+          inFlightSavePromisesRef.current.delete(entryId);
+        }
         const queuedAmount = queuedAmountsRef.current.get(entryId);
         if (queuedAmount !== undefined) {
           queuedAmountsRef.current.delete(entryId);
-          void persistEntryAmount(entryId, queuedAmount);
+          const latestEntry = findEntryById(entryId);
+          if (
+            !deletingIdsRef.current.has(entryId) &&
+            latestEntry &&
+            !latestEntry.isDeleted &&
+            queuedAmount !== latestEntry.amount
+          ) {
+            void persistEntryAmount(entryId, queuedAmount);
+          }
         }
       }
     },
@@ -405,10 +431,14 @@ export function CashflowView({
     setExpandedGroups((prev) => ({ ...prev, [entry.categoryId]: true }));
 
     if (period === 'monthly') {
-      setMonthlyEntries((prev) => [...prev, entry]);
+      const next = [...monthlyEntriesRef.current, entry];
+      monthlyEntriesRef.current = next;
+      setMonthlyEntries(next);
       setActivePeriod('monthly');
     } else {
-      setAnnualEntries((prev) => [...prev, entry]);
+      const next = [...annualEntriesRef.current, entry];
+      annualEntriesRef.current = next;
+      setAnnualEntries(next);
       setActivePeriod('annual');
     }
 
@@ -432,22 +462,31 @@ export function CashflowView({
       clearTimeout(pendingTimer);
       debounceTimersRef.current.delete(entry.id);
     }
+    queuedAmountsRef.current.delete(entry.id);
+    deletingIdsRef.current.add(entry.id);
 
     setIsDeleting(true);
     setActionErrorBanner(null);
 
     try {
+      const inFlight = inFlightSavePromisesRef.current.get(entry.id);
+      if (inFlight) {
+        await inFlight;
+      }
+
+      const latestEntry = findEntryById(entry.id);
+      if (!latestEntry || latestEntry.isDeleted) {
+        setPendingDelete(null);
+        return;
+      }
+
       const result = await softDeleteEntry({
-        id: entry.id,
-        expectedVersion: entry.version,
+        id: latestEntry.id,
+        expectedVersion: latestEntry.version,
       });
 
       if (result.ok && result.entry) {
-        if (period === 'monthly') {
-          setMonthlyEntries((prev) => prev.filter((e) => e.id !== entry.id));
-        } else {
-          setAnnualEntries((prev) => prev.filter((e) => e.id !== entry.id));
-        }
+        replaceEntryInState({ ...result.entry, isDeleted: true });
         setPendingDelete(null);
 
         if (undoTimerRef.current) {
@@ -476,6 +515,7 @@ export function CashflowView({
       setActionErrorBanner('Terjadi kesalahan jaringan saat menghapus pos.');
       setPendingDelete(null);
     } finally {
+      deletingIdsRef.current.delete(entry.id);
       setIsDeleting(false);
     }
   }
@@ -494,9 +534,13 @@ export function CashflowView({
         const restored = result.entry;
         setDraftAmounts((prev) => ({ ...prev, [restored.id]: restored.amount }));
         if (undoToast.period === 'monthly') {
-          setMonthlyEntries((prev) => [...prev, restored]);
+          const next = [...monthlyEntriesRef.current, restored];
+          monthlyEntriesRef.current = next;
+          setMonthlyEntries(next);
         } else {
-          setAnnualEntries((prev) => [...prev, restored]);
+          const next = [...annualEntriesRef.current, restored];
+          annualEntriesRef.current = next;
+          setAnnualEntries(next);
         }
         setExpandedGroups((prev) => ({ ...prev, [restored.categoryId]: true }));
         setUndoToast(null);

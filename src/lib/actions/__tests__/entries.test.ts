@@ -105,6 +105,24 @@ describe('entries server actions', () => {
     }));
     const updateMock = vi.fn(() => updateEqChain);
 
+    const selectEntryChain: Record<string, unknown> = {};
+    selectEntryChain.eq = vi.fn(() => selectEntryChain);
+    selectEntryChain.maybeSingle = vi.fn(async () => ({
+      data: {
+        ...updatedRow,
+        amount: 4000000,
+        version: 1,
+      },
+      error: null,
+    }));
+
+    const selectCategoryChain: Record<string, unknown> = {};
+    selectCategoryChain.eq = vi.fn(() => selectCategoryChain);
+    selectCategoryChain.maybeSingle = vi.fn(async () => ({
+      data: { group_key: 'debt_installment', resume_bucket: 'debt_installment' },
+      error: null,
+    }));
+
     createClientMock.mockResolvedValue({
       auth: {
         getUser: async () => ({ data: { user: { id: USER_ID } }, error: null }),
@@ -122,8 +140,14 @@ describe('entries server actions', () => {
             }),
           };
         }
+        if (table === 'categories') {
+          return { select: () => selectCategoryChain };
+        }
         if (table === 'entries') {
-          return { update: updateMock };
+          return {
+            select: () => selectEntryChain,
+            update: updateMock,
+          };
         }
         throw new Error(`Unexpected table: ${table}`);
       },
@@ -586,5 +610,159 @@ describe('entries server actions', () => {
     expect(updateMock).toHaveBeenCalledWith({ is_hidden: true });
     expect(eqCalls).toContainEqual(['id', HOUSEHOLD_CATEGORY_ID]);
     expect(eqCalls).toContainEqual(['household_id', HOUSEHOLD_ID]);
+  });
+
+  it('forces is_mortgage=false when updating an entry in a non-debt category', async () => {
+    const updatedRow = {
+      id: ENTRY_ID,
+      snapshot_id: SNAPSHOT_ID,
+      year: null,
+      household_id: HOUSEHOLD_ID,
+      category_id: HOUSEHOLD_CATEGORY_ID,
+      name: 'Listrik',
+      amount: 500000,
+      is_mortgage: false,
+      is_deleted: false,
+      deleted_by: null,
+      deleted_at: null,
+      version: 2,
+      updated_at: '2026-12-11T08:10:00Z',
+    };
+
+    const updateEqChain: Record<string, unknown> = {};
+    updateEqChain.eq = vi.fn(() => updateEqChain);
+    updateEqChain.select = vi.fn(() => ({
+      maybeSingle: vi.fn(async () => ({ data: updatedRow, error: null })),
+    }));
+    const updateMock = vi.fn(() => updateEqChain);
+
+    const selectEntryChain: Record<string, unknown> = {};
+    selectEntryChain.eq = vi.fn(() => selectEntryChain);
+    selectEntryChain.maybeSingle = vi.fn(async () => ({
+      data: { ...updatedRow, version: 1 },
+      error: null,
+    }));
+
+    const selectCategoryChain: Record<string, unknown> = {};
+    selectCategoryChain.eq = vi.fn(() => selectCategoryChain);
+    selectCategoryChain.maybeSingle = vi.fn(async () => ({
+      data: { group_key: 'household', resume_bucket: 'household' },
+      error: null,
+    }));
+
+    createClientMock.mockResolvedValue({
+      auth: {
+        getUser: async () => ({ data: { user: { id: USER_ID } }, error: null }),
+      },
+      from: (table: string) => {
+        if (table === 'household_members') {
+          return {
+            select: () => ({
+              eq: () => ({
+                maybeSingle: async () => ({
+                  data: { household_id: HOUSEHOLD_ID },
+                  error: null,
+                }),
+              }),
+            }),
+          };
+        }
+        if (table === 'categories') {
+          return { select: () => selectCategoryChain };
+        }
+        if (table === 'entries') {
+          return {
+            select: () => selectEntryChain,
+            update: updateMock,
+          };
+        }
+        throw new Error(`Unexpected table: ${table}`);
+      },
+    });
+
+    const result = await upsertEntryWithVersion({
+      id: ENTRY_ID,
+      amount: 500000,
+      expectedVersion: 1,
+      isMortgage: true,
+    });
+
+    expect(result.ok).toBe(true);
+    expect(updateMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        is_mortgage: false,
+      }),
+    );
+  });
+
+  it('rejects creating an entry when client-supplied snapshotId does not belong to caller household', async () => {
+    const FOREIGN_SNAPSHOT_ID = '99999999-9999-4999-8999-999999999999';
+    const insertMock = vi.fn();
+    const snapshotEqCalls: Array<[string, unknown]> = [];
+
+    const selectCategoryChain: Record<string, unknown> = {};
+    selectCategoryChain.eq = vi.fn(() => selectCategoryChain);
+    selectCategoryChain.maybeSingle = vi.fn(async () => ({
+      data: {
+        id: HOUSEHOLD_CATEGORY_ID,
+        household_id: HOUSEHOLD_ID,
+        section: 'cashflow_monthly',
+        group_key: 'household',
+        resume_bucket: 'household',
+        is_hidden: false,
+      },
+      error: null,
+    }));
+
+    const snapshotChain: Record<string, unknown> = {};
+    snapshotChain.eq = vi.fn((col: string, val: unknown) => {
+      snapshotEqCalls.push([col, val]);
+      return snapshotChain;
+    });
+    snapshotChain.maybeSingle = vi.fn(async () => ({ data: null, error: null }));
+
+    createClientMock.mockResolvedValue({
+      auth: {
+        getUser: async () => ({ data: { user: { id: USER_ID } }, error: null }),
+      },
+      from: (table: string) => {
+        if (table === 'household_members') {
+          return {
+            select: () => ({
+              eq: () => ({
+                maybeSingle: async () => ({
+                  data: { household_id: HOUSEHOLD_ID },
+                  error: null,
+                }),
+              }),
+            }),
+          };
+        }
+        if (table === 'categories') {
+          return { select: () => selectCategoryChain };
+        }
+        if (table === 'snapshots') {
+          return { select: () => snapshotChain };
+        }
+        if (table === 'entries') {
+          return { insert: insertMock };
+        }
+        throw new Error(`Unexpected table: ${table}`);
+      },
+    });
+
+    const result = await upsertEntryWithVersion({
+      categoryId: HOUSEHOLD_CATEGORY_ID,
+      section: 'cashflow_monthly',
+      snapshotId: FOREIGN_SNAPSHOT_ID,
+      name: 'Listrik',
+      amount: 400000,
+    });
+
+    expect(result.ok).toBe(false);
+    expect(result.error).toMatch(/periode/i);
+    expect(snapshotEqCalls).toContainEqual(['id', FOREIGN_SNAPSHOT_ID]);
+    expect(snapshotEqCalls).toContainEqual(['household_id', HOUSEHOLD_ID]);
+    expect(insertMock).not.toHaveBeenCalled();
   });
 });
