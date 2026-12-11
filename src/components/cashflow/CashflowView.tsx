@@ -1,0 +1,1330 @@
+'use client';
+
+import { useRouter } from 'next/navigation';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useTransition,
+} from 'react';
+import { AppShell } from '@/components/AppShell';
+import { RupiahInput } from '@/components/RupiahInput';
+import {
+  restoreEntry,
+  softDeleteEntry,
+  toggleHideCategory,
+  upsertEntryWithVersion,
+} from '@/lib/actions/entries';
+import {
+  formatIndonesianMonthYear,
+  getIndonesianMonthName,
+  type CashflowCategoryDTO,
+  type CashflowEntryDTO,
+  type CashflowPeriod,
+} from '@/lib/actions/entries-rules';
+import { formatRupiah } from '@/lib/format/rupiah';
+import { AddEntrySheet } from './AddEntrySheet';
+
+export interface CashflowViewProps {
+  householdName: string;
+  snapshotId: string;
+  year: number;
+  month: number;
+  initialPeriod: CashflowPeriod;
+  initialCategories: CashflowCategoryDTO[];
+  initialMonthlyEntries: CashflowEntryDTO[];
+  initialAnnualEntries: CashflowEntryDTO[];
+}
+
+type RowSaveState =
+  | { status: 'idle' }
+  | { status: 'saving' }
+  | { status: 'saved' }
+  | { status: 'conflict'; message: string }
+  | { status: 'error'; message: string };
+
+interface UndoToastState {
+  entry: CashflowEntryDTO;
+  period: CashflowPeriod;
+}
+
+const SAVE_DEBOUNCE_MS = 600;
+
+function formatSignedRupiah(amount: number): string {
+  if (amount < 0) {
+    return `-Rp ${formatRupiah(Math.abs(amount))}`;
+  }
+  return `Rp ${formatRupiah(amount)}`;
+}
+
+export function CashflowView({
+  householdName,
+  snapshotId,
+  year,
+  month,
+  initialPeriod,
+  initialCategories,
+  initialMonthlyEntries,
+  initialAnnualEntries,
+}: CashflowViewProps) {
+  const router = useRouter();
+  const [isNavigating, startTransition] = useTransition();
+
+  const [activePeriod, setActivePeriod] = useState<CashflowPeriod>(initialPeriod);
+  const [categories, setCategories] =
+    useState<CashflowCategoryDTO[]>(initialCategories);
+  const [monthlyEntries, setMonthlyEntries] =
+    useState<CashflowEntryDTO[]>(initialMonthlyEntries);
+  const [annualEntries, setAnnualEntries] =
+    useState<CashflowEntryDTO[]>(initialAnnualEntries);
+
+  // Live draft values per entry ID so typing feels instantaneous while auto-saving
+  const [draftAmounts, setDraftAmounts] = useState<Record<string, number>>(() => {
+    const map: Record<string, number> = {};
+    for (const entry of [...initialMonthlyEntries, ...initialAnnualEntries]) {
+      map[entry.id] = entry.amount;
+    }
+    return map;
+  });
+
+  const [rowStates, setRowStates] = useState<Record<string, RowSaveState>>({});
+  const [conflictBanner, setConflictBanner] = useState<string | null>(null);
+  const [actionErrorBanner, setActionErrorBanner] = useState<string | null>(null);
+
+  // Expanded group state: start with income + any group holding non-zero entries
+  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>(
+    () => {
+      const initial: Record<string, boolean> = {};
+      const allEntries = [...initialMonthlyEntries, ...initialAnnualEntries];
+      const categoriesWithValues = new Set(
+        allEntries.filter((e) => !e.isDeleted && e.amount > 0).map((e) => e.categoryId),
+      );
+      for (const cat of initialCategories) {
+        if (
+          cat.groupKey === 'income' ||
+          cat.groupKey === 'annual_income' ||
+          categoriesWithValues.has(cat.id)
+        ) {
+          initial[cat.id] = true;
+        }
+      }
+      return initial;
+    },
+  );
+
+  // AddEntrySheet state
+  const [addSheetState, setAddSheetState] = useState<{
+    isOpen: boolean;
+    period: CashflowPeriod;
+    categoryId?: string;
+  }>({ isOpen: false, period: initialPeriod });
+
+  // Delete confirmation dialog + Undo toast state
+  const [pendingDelete, setPendingDelete] = useState<{
+    entry: CashflowEntryDTO;
+    period: CashflowPeriod;
+  } | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [undoToast, setUndoToast] = useState<UndoToastState | null>(null);
+  const [isRestoring, setIsRestoring] = useState(false);
+  const [togglingCategoryId, setTogglingCategoryId] = useState<string | null>(
+    null,
+  );
+
+  // Refs for debounced auto-save without stale versions
+  const debounceTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(
+    new Map(),
+  );
+  const savedStatusTimersRef = useRef<
+    Map<string, ReturnType<typeof setTimeout>>
+  >(new Map());
+  const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const inFlightSavesRef = useRef<Set<string>>(new Set());
+  const queuedAmountsRef = useRef<Map<string, number>>(new Map());
+  const draftAmountsRef = useRef<Record<string, number>>(draftAmounts);
+  const monthlyEntriesRef = useRef<CashflowEntryDTO[]>(monthlyEntries);
+  const annualEntriesRef = useRef<CashflowEntryDTO[]>(annualEntries);
+
+  useEffect(() => {
+    draftAmountsRef.current = draftAmounts;
+  }, [draftAmounts]);
+
+  useEffect(() => {
+    monthlyEntriesRef.current = monthlyEntries;
+  }, [monthlyEntries]);
+
+  useEffect(() => {
+    annualEntriesRef.current = annualEntries;
+  }, [annualEntries]);
+
+  useEffect(() => {
+    const debounceTimers = debounceTimersRef.current;
+    const savedTimers = savedStatusTimersRef.current;
+    return () => {
+      for (const timer of debounceTimers.values()) {
+        clearTimeout(timer);
+      }
+      for (const timer of savedTimers.values()) {
+        clearTimeout(timer);
+      }
+      if (undoTimerRef.current) {
+        clearTimeout(undoTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!pendingDelete) {
+      return;
+    }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape' && !isDeleting) {
+        setPendingDelete(null);
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [pendingDelete, isDeleting]);
+
+  const findEntryById = useCallback((entryId: string): CashflowEntryDTO | null => {
+    return (
+      monthlyEntriesRef.current.find((e) => e.id === entryId) ??
+      annualEntriesRef.current.find((e) => e.id === entryId) ??
+      null
+    );
+  }, []);
+
+  const replaceEntryInState = useCallback((updated: CashflowEntryDTO) => {
+    const updater = (prev: CashflowEntryDTO[]) => {
+      if (updated.isDeleted) {
+        return prev.filter((item) => item.id !== updated.id);
+      }
+      return prev.map((item) => (item.id === updated.id ? updated : item));
+    };
+
+    if (updated.snapshotId !== null) {
+      setMonthlyEntries(updater);
+    } else {
+      setAnnualEntries(updater);
+    }
+  }, []);
+
+  const persistEntryAmount = useCallback(
+    async (entryId: string, targetAmount: number) => {
+      const currentEntry = findEntryById(entryId);
+      if (!currentEntry || currentEntry.isDeleted) {
+        return;
+      }
+
+      if (currentEntry.amount === targetAmount) {
+        return;
+      }
+
+      if (inFlightSavesRef.current.has(entryId)) {
+        queuedAmountsRef.current.set(entryId, targetAmount);
+        return;
+      }
+
+      inFlightSavesRef.current.add(entryId);
+      setRowStates((prev) => ({ ...prev, [entryId]: { status: 'saving' } }));
+
+      try {
+        const result = await upsertEntryWithVersion({
+          id: entryId,
+          amount: targetAmount,
+          expectedVersion: currentEntry.version,
+        });
+
+        if (result.ok && result.entry) {
+          replaceEntryInState(result.entry);
+
+          const savedTimer = savedStatusTimersRef.current.get(entryId);
+          if (savedTimer) {
+            clearTimeout(savedTimer);
+          }
+
+          setRowStates((prev) => ({
+            ...prev,
+            [entryId]: { status: 'saved' },
+          }));
+
+          const clearTimer = setTimeout(() => {
+            setRowStates((prev) => {
+              if (prev[entryId]?.status !== 'saved') {
+                return prev;
+              }
+              return { ...prev, [entryId]: { status: 'idle' } };
+            });
+          }, 2500);
+          savedStatusTimersRef.current.set(entryId, clearTimer);
+        } else if (result.conflict && result.latest) {
+          const latest = result.latest;
+          queuedAmountsRef.current.delete(entryId);
+          replaceEntryInState(latest);
+
+          if (!latest.isDeleted) {
+            setDraftAmounts((prev) => ({
+              ...prev,
+              [entryId]: latest.amount,
+            }));
+            setRowStates((prev) => ({
+              ...prev,
+              [entryId]: {
+                status: 'conflict',
+                message: 'Bentrok, nilai terbaru dimuat',
+              },
+            }));
+          }
+
+          setConflictBanner(
+            latest.isDeleted
+              ? `Pos "${latest.name}" baru saja dihapus oleh pasangan Anda.`
+              : `Perubahan pada "${latest.name}" bentrok dengan pembaruan pasangan Anda. Nilai terbaru (Rp ${formatRupiah(latest.amount)}) telah dimuat.`,
+          );
+        } else {
+          setRowStates((prev) => ({
+            ...prev,
+            [entryId]: {
+              status: 'error',
+              message: result.error ?? 'Gagal menyimpan',
+            },
+          }));
+        }
+      } catch {
+        setRowStates((prev) => ({
+          ...prev,
+          [entryId]: { status: 'error', message: 'Koneksi bermasalah' },
+        }));
+      } finally {
+        inFlightSavesRef.current.delete(entryId);
+        const queuedAmount = queuedAmountsRef.current.get(entryId);
+        if (queuedAmount !== undefined) {
+          queuedAmountsRef.current.delete(entryId);
+          void persistEntryAmount(entryId, queuedAmount);
+        }
+      }
+    },
+    [findEntryById, replaceEntryInState],
+  );
+
+  function handleAmountChange(entryId: string, nextAmount: number) {
+    setDraftAmounts((prev) => ({ ...prev, [entryId]: nextAmount }));
+    setRowStates((prev) => {
+      if (prev[entryId]?.status === 'conflict' || prev[entryId]?.status === 'error') {
+        return { ...prev, [entryId]: { status: 'idle' } };
+      }
+      return prev;
+    });
+
+    const existingTimer = debounceTimersRef.current.get(entryId);
+    if (existingTimer) {
+      clearTimeout(existingTimer);
+    }
+
+    const timer = setTimeout(() => {
+      debounceTimersRef.current.delete(entryId);
+      void persistEntryAmount(entryId, nextAmount);
+    }, SAVE_DEBOUNCE_MS);
+    debounceTimersRef.current.set(entryId, timer);
+  }
+
+  function handleAmountBlur(entryId: string) {
+    const existingTimer = debounceTimersRef.current.get(entryId);
+    if (existingTimer) {
+      clearTimeout(existingTimer);
+      debounceTimersRef.current.delete(entryId);
+    }
+
+    const draft = draftAmountsRef.current[entryId];
+    if (draft !== undefined) {
+      void persistEntryAmount(entryId, draft);
+    }
+  }
+
+  function navigateToPeriod(
+    nextPeriod: CashflowPeriod,
+    nextYear: number,
+    nextMonth: number,
+  ) {
+    const clampedYear = Math.min(2100, Math.max(2000, nextYear));
+    const clampedMonth = Math.min(12, Math.max(1, nextMonth));
+    startTransition(() => {
+      router.push(
+        `/cashflow?period=${nextPeriod}&year=${clampedYear}&month=${clampedMonth}`,
+      );
+    });
+  }
+
+  function handlePeriodTabChange(nextPeriod: CashflowPeriod) {
+    setActivePeriod(nextPeriod);
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.set('period', nextPeriod);
+      url.searchParams.set('year', String(year));
+      url.searchParams.set('month', String(month));
+      window.history.replaceState(null, '', url.toString());
+    }
+  }
+
+  function handleStepMonth(delta: -1 | 1) {
+    let nextMonth = month + delta;
+    let nextYear = year;
+    if (nextMonth < 1) {
+      nextMonth = 12;
+      nextYear -= 1;
+    } else if (nextMonth > 12) {
+      nextMonth = 1;
+      nextYear += 1;
+    }
+    navigateToPeriod('monthly', nextYear, nextMonth);
+  }
+
+  function handleStepYear(delta: -1 | 1) {
+    navigateToPeriod(activePeriod, year + delta, month);
+  }
+
+  function toggleGroup(categoryId: string) {
+    setExpandedGroups((prev) => ({
+      ...prev,
+      [categoryId]: !prev[categoryId],
+    }));
+  }
+
+  function openAddSheet(period: CashflowPeriod, categoryId?: string) {
+    setAddSheetState({ isOpen: true, period, categoryId });
+  }
+
+  function handleEntryAdded(
+    entry: CashflowEntryDTO,
+    period: CashflowPeriod,
+    categoryUnhidden: boolean,
+  ) {
+    setDraftAmounts((prev) => ({ ...prev, [entry.id]: entry.amount }));
+    setExpandedGroups((prev) => ({ ...prev, [entry.categoryId]: true }));
+
+    if (period === 'monthly') {
+      setMonthlyEntries((prev) => [...prev, entry]);
+      setActivePeriod('monthly');
+    } else {
+      setAnnualEntries((prev) => [...prev, entry]);
+      setActivePeriod('annual');
+    }
+
+    if (categoryUnhidden) {
+      setCategories((prev) =>
+        prev.map((c) =>
+          c.id === entry.categoryId ? { ...c, isHidden: false } : c,
+        ),
+      );
+    }
+  }
+
+  async function handleConfirmDelete() {
+    if (!pendingDelete || isDeleting) {
+      return;
+    }
+
+    const { entry, period } = pendingDelete;
+    const pendingTimer = debounceTimersRef.current.get(entry.id);
+    if (pendingTimer) {
+      clearTimeout(pendingTimer);
+      debounceTimersRef.current.delete(entry.id);
+    }
+
+    setIsDeleting(true);
+    setActionErrorBanner(null);
+
+    try {
+      const result = await softDeleteEntry({
+        id: entry.id,
+        expectedVersion: entry.version,
+      });
+
+      if (result.ok && result.entry) {
+        if (period === 'monthly') {
+          setMonthlyEntries((prev) => prev.filter((e) => e.id !== entry.id));
+        } else {
+          setAnnualEntries((prev) => prev.filter((e) => e.id !== entry.id));
+        }
+        setPendingDelete(null);
+
+        if (undoTimerRef.current) {
+          clearTimeout(undoTimerRef.current);
+        }
+        setUndoToast({ entry: result.entry, period });
+        undoTimerRef.current = setTimeout(() => {
+          setUndoToast(null);
+        }, 6500);
+      } else if (result.conflict && result.latest) {
+        const latest = result.latest;
+        replaceEntryInState(latest);
+        if (!latest.isDeleted) {
+          setDraftAmounts((prev) => ({ ...prev, [latest.id]: latest.amount }));
+        }
+        setPendingDelete(null);
+        setConflictBanner(
+          result.error ??
+            'Data berubah sebelum dihapus. Nilai terbaru telah dimuat.',
+        );
+      } else {
+        setActionErrorBanner(result.error ?? 'Gagal menghapus pos.');
+        setPendingDelete(null);
+      }
+    } catch {
+      setActionErrorBanner('Terjadi kesalahan jaringan saat menghapus pos.');
+      setPendingDelete(null);
+    } finally {
+      setIsDeleting(false);
+    }
+  }
+
+  async function handleUndoDelete() {
+    if (!undoToast || isRestoring) {
+      return;
+    }
+
+    setIsRestoring(true);
+    setActionErrorBanner(null);
+
+    try {
+      const result = await restoreEntry({ id: undoToast.entry.id });
+      if (result.ok && result.entry) {
+        const restored = result.entry;
+        setDraftAmounts((prev) => ({ ...prev, [restored.id]: restored.amount }));
+        if (undoToast.period === 'monthly') {
+          setMonthlyEntries((prev) => [...prev, restored]);
+        } else {
+          setAnnualEntries((prev) => [...prev, restored]);
+        }
+        setExpandedGroups((prev) => ({ ...prev, [restored.categoryId]: true }));
+        setUndoToast(null);
+      } else {
+        setActionErrorBanner(result.error ?? 'Gagal mengurungkan penghapusan.');
+      }
+    } catch {
+      setActionErrorBanner('Terjadi kesalahan jaringan saat memulihkan pos.');
+    } finally {
+      setIsRestoring(false);
+    }
+  }
+
+  async function handleToggleHideCategory(
+    categoryId: string,
+    isHidden: boolean,
+  ) {
+    if (togglingCategoryId) {
+      return;
+    }
+
+    setTogglingCategoryId(categoryId);
+    setActionErrorBanner(null);
+
+    try {
+      const result = await toggleHideCategory({ categoryId, isHidden });
+      if (result.ok) {
+        setCategories((prev) =>
+          prev.map((cat) =>
+            cat.id === categoryId ? { ...cat, isHidden } : cat,
+          ),
+        );
+        if (!isHidden) {
+          setExpandedGroups((prev) => ({ ...prev, [categoryId]: true }));
+        }
+      } else {
+        setActionErrorBanner(
+          result.error ?? 'Gagal mengubah visibilitas kelompok.',
+        );
+      }
+    } catch {
+      setActionErrorBanner('Terjadi kesalahan jaringan.');
+    } finally {
+      setTogglingCategoryId(null);
+    }
+  }
+
+  const activeSection =
+    activePeriod === 'monthly' ? 'cashflow_monthly' : 'cashflow_annual';
+
+  const periodCategories = useMemo(
+    () => categories.filter((c) => c.section === activeSection),
+    [categories, activeSection],
+  );
+
+  const visibleCategories = useMemo(
+    () => periodCategories.filter((c) => !c.isHidden),
+    [periodCategories],
+  );
+
+  const hiddenCategories = useMemo(
+    () => periodCategories.filter((c) => c.isHidden),
+    [periodCategories],
+  );
+
+  const activeEntries =
+    activePeriod === 'monthly' ? monthlyEntries : annualEntries;
+
+  const entriesByCategory = useMemo(() => {
+    const map = new Map<string, CashflowEntryDTO[]>();
+    for (const entry of activeEntries) {
+      if (entry.isDeleted) {
+        continue;
+      }
+      const list = map.get(entry.categoryId) ?? [];
+      list.push(entry);
+      map.set(entry.categoryId, list);
+    }
+    return map;
+  }, [activeEntries]);
+
+  const categoryTotals = useMemo(() => {
+    const totals = new Map<string, number>();
+    for (const cat of periodCategories) {
+      const list = entriesByCategory.get(cat.id) ?? [];
+      const sum = list.reduce(
+        (acc, item) => acc + (draftAmounts[item.id] ?? item.amount),
+        0,
+      );
+      totals.set(cat.id, sum);
+    }
+    return totals;
+  }, [periodCategories, entriesByCategory, draftAmounts]);
+
+  const summary = useMemo(() => {
+    let totalIncome = 0;
+    let totalOutflow = 0;
+
+    for (const cat of periodCategories) {
+      const catTotal = categoryTotals.get(cat.id) ?? 0;
+      if (cat.resumeBucket === 'income') {
+        totalIncome += catTotal;
+      } else {
+        totalOutflow += catTotal;
+      }
+    }
+
+    return {
+      totalIncome,
+      totalOutflow,
+      remaining: totalIncome - totalOutflow,
+    };
+  }, [periodCategories, categoryTotals]);
+
+  const yearOptions = useMemo(() => {
+    const base = new Set<number>();
+    for (let y = year - 2; y <= year + 2; y += 1) {
+      if (y >= 2000 && y <= 2100) {
+        base.add(y);
+      }
+    }
+    return Array.from(base).sort((a, b) => a - b);
+  }, [year]);
+
+  const headerAction = (
+    <button
+      type="button"
+      onClick={() => openAddSheet(activePeriod)}
+      className="inline-flex min-h-[44px] items-center gap-1 rounded-[var(--radius-control)] bg-accent px-3 text-xs font-semibold text-white transition-colors hover:bg-[#1E3A8A] active:bg-[#172554]"
+    >
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 20 20"
+        fill="none"
+        className="h-4 w-4"
+        stroke="currentColor"
+        strokeWidth={2}
+        strokeLinecap="round"
+      >
+        <path d="M10 4.5v11M4.5 10h11" />
+      </svg>
+      <span>Tambah Pos</span>
+    </button>
+  );
+
+  return (
+    <AppShell
+      title="Cashflow"
+      subtitle={householdName}
+      headerAction={headerAction}
+    >
+      <div className="space-y-4">
+        {/* Period Tabs: Bulanan / Tahunan */}
+        <div
+          role="tablist"
+          aria-label="Periode cashflow"
+          className="grid grid-cols-2 gap-1.5 rounded-[var(--radius-card)] border border-border bg-surface p-1.5"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activePeriod === 'monthly'}
+            onClick={() => handlePeriodTabChange('monthly')}
+            className={[
+              'min-h-[44px] rounded-[var(--radius-control)] px-3 text-sm font-semibold transition-colors',
+              activePeriod === 'monthly'
+                ? 'bg-accent text-white'
+                : 'text-text-secondary hover:bg-canvas hover:text-text-primary',
+            ].join(' ')}
+          >
+            Bulanan
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activePeriod === 'annual'}
+            onClick={() => handlePeriodTabChange('annual')}
+            className={[
+              'min-h-[44px] rounded-[var(--radius-control)] px-3 text-sm font-semibold transition-colors',
+              activePeriod === 'annual'
+                ? 'bg-accent text-white'
+                : 'text-text-secondary hover:bg-canvas hover:text-text-primary',
+            ].join(' ')}
+          >
+            Tahunan
+          </button>
+        </div>
+
+        {/* Month / Year Selector */}
+        <section
+          aria-label={
+            activePeriod === 'monthly' ? 'Pilih bulan dan tahun' : 'Pilih tahun'
+          }
+          className="rounded-[var(--radius-card)] border border-border bg-surface p-2"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() =>
+                activePeriod === 'monthly'
+                  ? handleStepMonth(-1)
+                  : handleStepYear(-1)
+              }
+              disabled={isNavigating || (year <= 2000 && (activePeriod === 'annual' || month <= 1))}
+              aria-label={
+                activePeriod === 'monthly'
+                  ? 'Bulan sebelumnya'
+                  : 'Tahun sebelumnya'
+              }
+              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-control)] border border-border bg-canvas text-text-primary transition-colors hover:border-accent/40 disabled:opacity-40"
+            >
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 20 20"
+                fill="none"
+                className="h-4 w-4"
+                stroke="currentColor"
+                strokeWidth={2}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M12.5 5 7.5 10l5 5" />
+              </svg>
+            </button>
+
+            {activePeriod === 'monthly' ? (
+              <div className="flex min-w-0 flex-1 items-center justify-center gap-1.5">
+                <label htmlFor="cashflow-month-select" className="sr-only">
+                  Bulan
+                </label>
+                <select
+                  id="cashflow-month-select"
+                  value={month}
+                  disabled={isNavigating}
+                  onChange={(event) =>
+                    navigateToPeriod(
+                      'monthly',
+                      year,
+                      Number.parseInt(event.target.value, 10),
+                    )
+                  }
+                  className="min-h-[44px] rounded-[var(--radius-control)] border border-border bg-canvas px-2.5 text-sm font-semibold text-text-primary focus:border-accent focus:outline-none disabled:opacity-60"
+                >
+                  {Array.from({ length: 12 }, (_, idx) => idx + 1).map((m) => (
+                    <option key={m} value={m}>
+                      {getIndonesianMonthName(m)}
+                    </option>
+                  ))}
+                </select>
+
+                <label htmlFor="cashflow-year-select" className="sr-only">
+                  Tahun
+                </label>
+                <select
+                  id="cashflow-year-select"
+                  value={year}
+                  disabled={isNavigating}
+                  onChange={(event) =>
+                    navigateToPeriod(
+                      'monthly',
+                      Number.parseInt(event.target.value, 10),
+                      month,
+                    )
+                  }
+                  className="min-h-[44px] rounded-[var(--radius-control)] border border-border bg-canvas px-2.5 text-sm font-semibold text-text-primary tabular-nums focus:border-accent focus:outline-none disabled:opacity-60"
+                >
+                  {yearOptions.map((y) => (
+                    <option key={y} value={y}>
+                      {y}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : (
+              <div className="flex min-w-0 flex-1 items-center justify-center">
+                <label htmlFor="cashflow-annual-year-select" className="sr-only">
+                  Tahun
+                </label>
+                <select
+                  id="cashflow-annual-year-select"
+                  value={year}
+                  disabled={isNavigating}
+                  onChange={(event) =>
+                    navigateToPeriod(
+                      'annual',
+                      Number.parseInt(event.target.value, 10),
+                      month,
+                    )
+                  }
+                  className="min-h-[44px] rounded-[var(--radius-control)] border border-border bg-canvas px-4 text-sm font-semibold text-text-primary tabular-nums focus:border-accent focus:outline-none disabled:opacity-60"
+                >
+                  {yearOptions.map((y) => (
+                    <option key={y} value={y}>
+                      Tahun {y}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() =>
+                activePeriod === 'monthly'
+                  ? handleStepMonth(1)
+                  : handleStepYear(1)
+              }
+              disabled={isNavigating || (year >= 2100 && (activePeriod === 'annual' || month >= 12))}
+              aria-label={
+                activePeriod === 'monthly'
+                  ? 'Bulan berikutnya'
+                  : 'Tahun berikutnya'
+              }
+              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-control)] border border-border bg-canvas text-text-primary transition-colors hover:border-accent/40 disabled:opacity-40"
+            >
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 20 20"
+                fill="none"
+                className="h-4 w-4"
+                stroke="currentColor"
+                strokeWidth={2}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M7.5 5 12.5 10l-5 5" />
+              </svg>
+            </button>
+          </div>
+
+          {isNavigating && (
+            <p
+              aria-live="polite"
+              className="mt-1.5 pb-1 text-center text-xs font-medium text-accent"
+            >
+              Memuat data periode...
+            </p>
+          )}
+        </section>
+
+        {/* Conflict & Error Banners */}
+        {conflictBanner && (
+          <div
+            role="alert"
+            className="flex items-start justify-between gap-3 rounded-[var(--radius-card)] border border-status-warn/40 bg-[#FEF3C7] px-3.5 py-3 text-xs text-[#92400E]"
+          >
+            <p className="leading-relaxed font-medium">{conflictBanner}</p>
+            <button
+              type="button"
+              onClick={() => setConflictBanner(null)}
+              className="min-h-[44px] shrink-0 rounded-[var(--radius-control)] px-2.5 font-semibold underline underline-offset-2"
+            >
+              Tutup
+            </button>
+          </div>
+        )}
+
+        {actionErrorBanner && (
+          <div
+            role="alert"
+            className="flex items-start justify-between gap-3 rounded-[var(--radius-card)] border border-status-danger/40 bg-[#FEF2F2] px-3.5 py-3 text-xs text-[#991B1B]"
+          >
+            <p className="leading-relaxed font-medium">{actionErrorBanner}</p>
+            <button
+              type="button"
+              onClick={() => setActionErrorBanner(null)}
+              className="min-h-[44px] shrink-0 rounded-[var(--radius-control)] px-2.5 font-semibold underline underline-offset-2"
+            >
+              Tutup
+            </button>
+          </div>
+        )}
+
+        {/* Primary Focal Summary Card */}
+        <section
+          aria-label="Ringkasan cashflow"
+          className="rounded-[var(--radius-card)] border border-border bg-surface p-4"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-text-secondary">
+              {activePeriod === 'monthly'
+                ? `Sisa Cashflow (${formatIndonesianMonthYear(year, month)})`
+                : `Sisa Cashflow Tahunan (${year})`}
+            </span>
+            <span
+              className={[
+                'rounded-full px-2.5 py-0.5 text-xs font-semibold',
+                summary.remaining >= 0
+                  ? 'bg-[#ECFDF5] text-[#065F46]'
+                  : 'bg-[#FEF2F2] text-[#991B1B]',
+              ].join(' ')}
+            >
+              {summary.remaining >= 0 ? 'Surplus' : 'Defisit'}
+            </span>
+          </div>
+
+          <p
+            className={[
+              'mt-1.5 text-[28px] leading-tight font-bold tracking-tight tabular-nums',
+              summary.remaining >= 0
+                ? 'text-status-safe'
+                : 'text-status-danger',
+            ].join(' ')}
+          >
+            {formatSignedRupiah(summary.remaining)}
+          </p>
+
+          <dl className="mt-4 grid grid-cols-2 gap-3 border-t border-border pt-3">
+            <div>
+              <dt className="text-xs text-text-secondary">Total Pemasukan</dt>
+              <dd className="mt-0.5 text-sm font-semibold text-text-primary tabular-nums">
+                Rp {formatRupiah(summary.totalIncome)}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs text-text-secondary">
+                {activePeriod === 'monthly'
+                  ? 'Total Keluar & Tabungan'
+                  : 'Total Pengeluaran'}
+              </dt>
+              <dd className="mt-0.5 text-sm font-semibold text-text-primary tabular-nums">
+                Rp {formatRupiah(summary.totalOutflow)}
+              </dd>
+            </div>
+          </dl>
+
+          {summary.totalIncome === 0 && summary.totalOutflow === 0 && (
+            <p className="mt-3 text-xs leading-relaxed text-text-secondary">
+              Isi nominal pada pos di bawah. Perubahan tersimpan otomatis setiap
+              kali Anda selesai mengetik.
+            </p>
+          )}
+        </section>
+
+        {/* Visible Category Accordions */}
+        {visibleCategories.length === 0 ? (
+          <section className="rounded-[var(--radius-card)] border border-border bg-surface p-5 text-center">
+            <p className="text-sm font-semibold text-text-primary">
+              Semua kelompok sedang disembunyikan
+            </p>
+            <p className="mt-1 text-xs leading-relaxed text-text-secondary">
+              Tampilkan kembali salah satu kelompok tersembunyi di bawah untuk
+              mulai mengisi cashflow.
+            </p>
+          </section>
+        ) : (
+          <div className="space-y-3">
+            {visibleCategories.map((category) => {
+              const isExpanded = Boolean(expandedGroups[category.id]);
+              const catEntries = entriesByCategory.get(category.id) ?? [];
+              const subtotal = categoryTotals.get(category.id) ?? 0;
+
+              return (
+                <section
+                  key={category.id}
+                  aria-labelledby={`group-heading-${category.id}`}
+                  className="overflow-hidden rounded-[var(--radius-card)] border border-border bg-surface"
+                >
+                  <div className="flex items-center gap-1 pr-2">
+                    <button
+                      type="button"
+                      aria-expanded={isExpanded}
+                      onClick={() => toggleGroup(category.id)}
+                      className="flex min-h-[56px] min-w-0 flex-1 items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-canvas/70"
+                    >
+                      <div className="min-w-0">
+                        <h2
+                          id={`group-heading-${category.id}`}
+                          className="truncate text-sm font-semibold text-text-primary"
+                        >
+                          {category.groupLabel}
+                        </h2>
+                        <p className="mt-0.5 text-xs text-text-secondary tabular-nums">
+                          {catEntries.length} pos
+                        </p>
+                      </div>
+
+                      <div className="flex shrink-0 items-center gap-2">
+                        <span className="text-sm font-bold text-text-primary tabular-nums">
+                          Rp {formatRupiah(subtotal)}
+                        </span>
+                        <svg
+                          aria-hidden="true"
+                          viewBox="0 0 20 20"
+                          fill="none"
+                          className={[
+                            'h-4 w-4 text-text-secondary transition-transform',
+                            isExpanded ? 'rotate-180' : '',
+                          ].join(' ')}
+                          stroke="currentColor"
+                          strokeWidth={1.75}
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        >
+                          <path d="M5 7.5 10 12.5l5-5" />
+                        </svg>
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={togglingCategoryId === category.id}
+                      onClick={() =>
+                        handleToggleHideCategory(category.id, true)
+                      }
+                      aria-label={`Sembunyikan kelompok ${category.groupLabel}`}
+                      title="Sembunyikan kelompok"
+                      className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-control)] text-text-secondary transition-colors hover:bg-canvas hover:text-text-primary disabled:opacity-40"
+                    >
+                      <svg
+                        aria-hidden="true"
+                        viewBox="0 0 20 20"
+                        fill="none"
+                        className="h-4 w-4"
+                        stroke="currentColor"
+                        strokeWidth={1.75}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      >
+                        <path d="M3 3l14 14" />
+                        <path d="M8.5 8.6a2.2 2.2 0 0 0 2.9 2.9" />
+                        <path d="M6.2 6.3C4.4 7.4 3.2 9 2.7 10c1 2.2 3.8 5 7.3 5 1.4 0 2.7-.4 3.8-1.1" />
+                        <path d="M10 5c3.5 0 6.3 2.8 7.3 5-.4.8-1 1.7-1.9 2.5" />
+                      </svg>
+                    </button>
+                  </div>
+
+                  {isExpanded && (
+                    <div className="border-t border-border px-4 py-3">
+                      {catEntries.length === 0 ? (
+                        <div className="rounded-[var(--radius-control)] border border-dashed border-border bg-canvas px-3 py-4 text-center">
+                          <p className="text-xs text-text-secondary">
+                            Belum ada pos di kelompok ini.
+                          </p>
+                        </div>
+                      ) : (
+                        <ul className="divide-y divide-border">
+                          {catEntries.map((entry) => {
+                            const draft =
+                              draftAmounts[entry.id] ?? entry.amount;
+                            const rowState = rowStates[entry.id] ?? {
+                              status: 'idle',
+                            };
+
+                            return (
+                              <li
+                                key={entry.id}
+                                className="py-3 first:pt-0 last:pb-1"
+                              >
+                                <div className="flex items-center justify-between gap-2">
+                                  <div className="flex min-w-0 items-center gap-2">
+                                    <label
+                                      htmlFor={`entry-amount-${entry.id}`}
+                                      className="truncate text-sm font-medium text-text-primary"
+                                    >
+                                      {entry.name}
+                                    </label>
+                                    {entry.isMortgage && (
+                                      <span className="shrink-0 rounded-full border border-[#BFDBFE] bg-[#EFF6FF] px-2 py-0.5 text-[11px] font-semibold text-[#1E40AF]">
+                                        KPR
+                                      </span>
+                                    )}
+                                  </div>
+
+                                  <div className="flex shrink-0 items-center gap-1">
+                                    {rowState.status === 'saving' && (
+                                      <span
+                                        aria-live="polite"
+                                        className="text-[11px] font-medium text-text-secondary"
+                                      >
+                                        Menyimpan...
+                                      </span>
+                                    )}
+                                    {rowState.status === 'saved' && (
+                                      <span
+                                        aria-live="polite"
+                                        className="text-[11px] font-semibold text-[#065F46]"
+                                      >
+                                        Tersimpan
+                                      </span>
+                                    )}
+                                    {rowState.status === 'conflict' && (
+                                      <span
+                                        role="status"
+                                        className="text-[11px] font-semibold text-[#92400E]"
+                                      >
+                                        {rowState.message}
+                                      </span>
+                                    )}
+                                    {rowState.status === 'error' && (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          void persistEntryAmount(
+                                            entry.id,
+                                            draft,
+                                          )
+                                        }
+                                        className="min-h-[44px] px-2 text-[11px] font-semibold text-[#991B1B] underline"
+                                      >
+                                        Coba lagi
+                                      </button>
+                                    )}
+
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setPendingDelete({
+                                          entry,
+                                          period: activePeriod,
+                                        })
+                                      }
+                                      aria-label={`Hapus pos ${entry.name}`}
+                                      title="Hapus pos"
+                                      className="inline-flex h-11 w-11 items-center justify-center rounded-[var(--radius-control)] text-text-secondary transition-colors hover:bg-[#FEF2F2] hover:text-status-danger"
+                                    >
+                                      <svg
+                                        aria-hidden="true"
+                                        viewBox="0 0 20 20"
+                                        fill="none"
+                                        className="h-4 w-4"
+                                        stroke="currentColor"
+                                        strokeWidth={1.75}
+                                        strokeLinecap="round"
+                                        strokeLinejoin="round"
+                                      >
+                                        <path d="M4.5 6h11" />
+                                        <path d="M8 6V4.5a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1V6" />
+                                        <path d="M6.5 6v9.5a1 1 0 0 0 1 1h5a1 1 0 0 0 1-1V6" />
+                                      </svg>
+                                    </button>
+                                  </div>
+                                </div>
+
+                                <div className="mt-1.5">
+                                  <RupiahInput
+                                    id={`entry-amount-${entry.id}`}
+                                    value={draft}
+                                    onChange={(nextVal) =>
+                                      handleAmountChange(entry.id, nextVal)
+                                    }
+                                    onBlur={() => handleAmountBlur(entry.id)}
+                                  />
+                                </div>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      )}
+
+                      <div className="mt-3 pt-1">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            openAddSheet(activePeriod, category.id)
+                          }
+                          className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-dashed border-border bg-canvas px-3 text-xs font-semibold text-accent transition-colors hover:border-accent/50 hover:bg-surface"
+                        >
+                          <svg
+                            aria-hidden="true"
+                            viewBox="0 0 20 20"
+                            fill="none"
+                            className="h-3.5 w-3.5"
+                            stroke="currentColor"
+                            strokeWidth={2}
+                            strokeLinecap="round"
+                          >
+                            <path d="M10 4.5v11M4.5 10h11" />
+                          </svg>
+                          <span>Tambah pos di {category.groupLabel}</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </section>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Hidden Categories Section */}
+        {hiddenCategories.length > 0 && (
+          <section
+            aria-label="Kelompok tersembunyi"
+            className="rounded-[var(--radius-card)] border border-border bg-surface p-4"
+          >
+            <h2 className="text-xs font-semibold text-text-secondary">
+              Kelompok tersembunyi ({hiddenCategories.length})
+            </h2>
+            <ul className="mt-2.5 space-y-2">
+              {hiddenCategories.map((cat) => (
+                <li
+                  key={cat.id}
+                  className="flex items-center justify-between gap-2 rounded-[var(--radius-control)] border border-border bg-canvas px-3 py-1.5"
+                >
+                  <span className="truncate text-xs font-medium text-text-primary">
+                    {cat.groupLabel}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={togglingCategoryId === cat.id}
+                    onClick={() => handleToggleHideCategory(cat.id, false)}
+                    className="inline-flex min-h-[44px] shrink-0 items-center rounded-[var(--radius-control)] px-2.5 text-xs font-semibold text-accent transition-colors hover:bg-surface disabled:opacity-50"
+                  >
+                    Tampilkan
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+      </div>
+
+      {/* Add Entry Bottom Sheet */}
+      <AddEntrySheet
+        isOpen={addSheetState.isOpen}
+        onClose={() => setAddSheetState((prev) => ({ ...prev, isOpen: false }))}
+        initialPeriod={addSheetState.period}
+        initialCategoryId={addSheetState.categoryId}
+        categories={categories}
+        monthlyEntries={monthlyEntries}
+        annualEntries={annualEntries}
+        snapshotId={snapshotId}
+        year={year}
+        month={month}
+        onEntryAdded={handleEntryAdded}
+      />
+
+      {/* Delete Confirmation Dialog */}
+      {pendingDelete && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-entry-dialog-title"
+        >
+          <div
+            aria-hidden="true"
+            onClick={() => {
+              if (!isDeleting) {
+                setPendingDelete(null);
+              }
+            }}
+            className="fixed inset-0 bg-text-primary/40"
+          />
+          <div className="relative z-10 w-full max-w-sm rounded-[var(--radius-card)] border border-border bg-surface p-5 shadow-[0_8px_24px_rgba(15,23,42,0.14)]">
+            <h2
+              id="delete-entry-dialog-title"
+              className="text-base font-bold text-text-primary"
+            >
+              Hapus pos ini?
+            </h2>
+            <p className="mt-2 text-sm leading-relaxed text-text-secondary">
+              Pos{' '}
+              <span className="font-semibold text-text-primary">
+                {pendingDelete.entry.name}
+              </span>{' '}
+              (Rp{' '}
+              {formatRupiah(
+                draftAmounts[pendingDelete.entry.id] ??
+                  pendingDelete.entry.amount,
+              )}
+              ) akan dihapus dari daftar.
+            </p>
+            <div className="mt-5 flex items-center gap-2">
+              <button
+                type="button"
+                disabled={isDeleting}
+                onClick={() => setPendingDelete(null)}
+                className="min-h-[44px] flex-1 rounded-[var(--radius-control)] border border-border bg-surface px-4 text-sm font-semibold text-text-primary transition-colors hover:bg-canvas disabled:opacity-60"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={isDeleting}
+                onClick={() => void handleConfirmDelete()}
+                className="min-h-[44px] flex-1 rounded-[var(--radius-control)] bg-status-danger px-4 text-sm font-semibold text-white transition-colors hover:bg-[#B91C1C] disabled:opacity-60"
+              >
+                {isDeleting ? 'Menghapus...' : 'Hapus'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Undo Toast */}
+      {undoToast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed inset-x-0 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-40 px-4"
+        >
+          <div className="mx-auto flex max-w-md items-center justify-between gap-3 rounded-[var(--radius-card)] border border-text-primary bg-text-primary px-4 py-2.5 text-white shadow-[0_6px_20px_rgba(15,23,42,0.18)]">
+            <p className="min-w-0 truncate text-xs font-medium">
+              Pos &quot;{undoToast.entry.name}&quot; dihapus.
+            </p>
+            <div className="flex shrink-0 items-center gap-1">
+              <button
+                type="button"
+                disabled={isRestoring}
+                onClick={() => void handleUndoDelete()}
+                className="min-h-[44px] rounded-[var(--radius-control)] px-2.5 text-xs font-bold text-[#93C5FD] transition-colors hover:bg-white/10 disabled:opacity-60"
+              >
+                {isRestoring ? 'Memulihkan...' : 'Urungkan'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setUndoToast(null)}
+                aria-label="Tutup pemberitahuan"
+                className="inline-flex h-11 w-11 items-center justify-center rounded-[var(--radius-control)] text-white/80 transition-colors hover:bg-white/10 hover:text-white"
+              >
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 20 20"
+                  fill="none"
+                  className="h-4 w-4"
+                  stroke="currentColor"
+                  strokeWidth={1.75}
+                  strokeLinecap="round"
+                >
+                  <path d="M5 5l10 10M15 5L5 15" />
+                </svg>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </AppShell>
+  );
+}
