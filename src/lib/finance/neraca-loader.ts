@@ -180,6 +180,8 @@ export async function loadNeracaPageData(params: {
   const [
     { data: household, error: householdError },
     { data: initialCategories, error: categoriesError },
+    resolvedSnapshotId,
+    { data: walletRows, error: walletsError },
   ] = await Promise.all([
     supabase
       .from('households')
@@ -194,6 +196,12 @@ export async function loadNeracaPageData(params: {
       .eq('household_id', householdId)
       .eq('section', 'neraca')
       .order('sort_order', { ascending: true }),
+    ensureSnapshotId(supabase, householdId, params.year, params.month),
+    supabase
+      .from('wallets')
+      .select(WALLET_COLUMNS)
+      .eq('household_id', householdId)
+      .order('created_at', { ascending: true }),
   ]);
 
   if (householdError) {
@@ -202,6 +210,14 @@ export async function loadNeracaPageData(params: {
   if (categoriesError) {
     throw new Error('Failed to load neraca categories');
   }
+  if (!resolvedSnapshotId) {
+    throw new Error('Failed to resolve monthly snapshot for Neraca');
+  }
+  if (walletsError) {
+    throw new Error('Failed to load household wallets');
+  }
+
+  const snapshotId = resolvedSnapshotId;
 
   let categoryRows = (initialCategories ?? []) as RawCategoryRow[];
   if (categoryRows.length === 0) {
@@ -225,50 +241,75 @@ export async function loadNeracaPageData(params: {
     categoryRows = (seeded ?? []) as RawCategoryRow[];
   }
 
-  const snapshotId = await ensureSnapshotId(
-    supabase,
-    householdId,
-    params.year,
-    params.month,
-  );
-  if (!snapshotId) {
-    throw new Error('Failed to resolve monthly snapshot for Neraca');
-  }
-
-  await seedMissingNeracaEntries(supabase, {
-    householdId,
-    snapshotId,
-    categories: categoryRows,
-  });
-
   const neracaCatIds = categoryRows.map((c) => c.id);
 
-  const [
-    { data: entryRows, error: entriesError },
-    { data: walletRows, error: walletsError },
-  ] = await Promise.all([
-    neracaCatIds.length > 0
-      ? supabase
-          .from('entries')
-          .select(ENTRY_COLUMNS)
-          .eq('household_id', householdId)
-          .eq('snapshot_id', snapshotId)
-          .eq('is_deleted', false)
-          .in('category_id', neracaCatIds)
-          .order('created_at', { ascending: true })
-      : Promise.resolve({ data: [] as RawEntryRow[], error: null }),
-    supabase
-      .from('wallets')
-      .select(WALLET_COLUMNS)
-      .eq('household_id', householdId)
-      .order('created_at', { ascending: true }),
-  ]);
+  let entryRows: RawEntryRow[] = [];
+  if (neracaCatIds.length > 0) {
+    const { data: initialEntryRows, error: initialEntriesError } =
+      await supabase
+        .from('entries')
+        .select(ENTRY_COLUMNS)
+        .eq('household_id', householdId)
+        .eq('snapshot_id', snapshotId)
+        .in('category_id', neracaCatIds)
+        .order('created_at', { ascending: true });
 
-  if (entriesError) {
-    throw new Error('Failed to load neraca entries');
-  }
-  if (walletsError) {
-    throw new Error('Failed to load household wallets');
+    if (initialEntriesError) {
+      throw new Error('Failed to load neraca entries');
+    }
+
+    const allRows = (initialEntryRows ?? []) as RawEntryRow[];
+    const categoriesWithRows = new Set(allRows.map((row) => row.category_id));
+    const seedPayloads: Array<Record<string, unknown>> = [];
+
+    for (const cat of categoryRows) {
+      if (!cat.is_default || categoriesWithRows.has(cat.id)) {
+        continue;
+      }
+      const spec = DEFAULT_CATEGORIES.find(
+        (item) => item.section === 'neraca' && item.groupKey === cat.group_key,
+      );
+      if (!spec) {
+        continue;
+      }
+      for (const item of spec.defaultItems) {
+        if (item.isWalletSync) {
+          continue;
+        }
+        seedPayloads.push({
+          snapshot_id: snapshotId,
+          year: null,
+          household_id: householdId,
+          category_id: cat.id,
+          name: item.name,
+          amount: 0,
+          is_mortgage: false,
+        });
+      }
+    }
+
+    if (seedPayloads.length > 0) {
+      const { error: seedInsertError } = await supabase
+        .from('entries')
+        .insert(seedPayloads);
+      if (seedInsertError && seedInsertError.code !== '23505') {
+        throw new Error('Failed to seed default neraca entries');
+      }
+      const { data: reloadedRows, error: reloadedError } = await supabase
+        .from('entries')
+        .select(ENTRY_COLUMNS)
+        .eq('household_id', householdId)
+        .eq('snapshot_id', snapshotId)
+        .eq('is_deleted', false)
+        .in('category_id', neracaCatIds)
+        .order('created_at', { ascending: true });
+      if (reloadedError) {
+        throw new Error('Failed to load neraca entries');
+      }
+      entryRows = (reloadedRows ?? []) as RawEntryRow[];
+    } else {
+      entryRows = allRows.filter((row) => !row.is_deleted);
+    }
   }
 
   const activePeriod = getJakartaYearMonth();
@@ -285,7 +326,7 @@ export async function loadNeracaPageData(params: {
       month: params.month,
       isActiveMonth,
       categories: categoryRows.map(mapNeracaCategoryRow),
-      entries: ((entryRows ?? []) as RawEntryRow[]).map(mapEntryRow),
+      entries: entryRows.map(mapEntryRow),
       wallets: ((walletRows ?? []) as RawWalletRow[]).map(mapWalletRow),
     },
   };

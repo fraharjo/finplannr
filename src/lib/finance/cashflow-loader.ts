@@ -84,6 +84,7 @@ export async function loadCashflowPageData(params: {
   const [
     { data: household, error: householdError },
     { data: initialCategories, error: categoriesError },
+    resolvedSnapshotId,
   ] = await Promise.all([
     supabase
       .from('households')
@@ -98,6 +99,7 @@ export async function loadCashflowPageData(params: {
       .eq('household_id', householdId)
       .in('section', ['cashflow_monthly', 'cashflow_annual'])
       .order('sort_order', { ascending: true }),
+    ensureSnapshotId(supabase, householdId, params.year, params.month),
   ]);
 
   if (householdError) {
@@ -106,6 +108,11 @@ export async function loadCashflowPageData(params: {
   if (categoriesError) {
     throw new Error('Failed to load cashflow categories');
   }
+  if (!resolvedSnapshotId) {
+    throw new Error('Failed to resolve monthly snapshot');
+  }
+
+  const snapshotId = resolvedSnapshotId;
 
   let categoryRows = (initialCategories ?? []) as RawCategoryRow[];
   if (categoryRows.length === 0) {
@@ -130,43 +137,38 @@ export async function loadCashflowPageData(params: {
     categoryRows = (seededCategories ?? []) as RawCategoryRow[];
   }
 
-  const snapshotId = await ensureSnapshotId(
-    supabase,
-    householdId,
-    params.year,
-    params.month,
-  );
-  if (!snapshotId) {
-    throw new Error('Failed to resolve monthly snapshot');
-  }
-
-  // Seed missing default items for this snapshot / year only if a category has zero rows (including soft-deleted)
+  // Fetch all entries (including soft-deleted) once; only seed & re-query when default categories have zero rows
   const [
-    { data: existingMonthlyMeta, error: existingMonthlyMetaError },
-    { data: existingAnnualMeta, error: existingAnnualMetaError },
+    { data: initialMonthlyRows, error: initialMonthlyError },
+    { data: initialAnnualRows, error: initialAnnualError },
   ] = await Promise.all([
     supabase
       .from('entries')
-      .select('category_id')
+      .select(ENTRY_COLUMNS)
       .eq('household_id', householdId)
-      .eq('snapshot_id', snapshotId),
+      .eq('snapshot_id', snapshotId)
+      .order('created_at', { ascending: true }),
     supabase
       .from('entries')
-      .select('category_id')
+      .select(ENTRY_COLUMNS)
       .eq('household_id', householdId)
       .is('snapshot_id', null)
-      .eq('year', params.year),
+      .eq('year', params.year)
+      .order('created_at', { ascending: true }),
   ]);
 
-  if (existingMonthlyMetaError || existingAnnualMetaError) {
-    throw new Error('Failed to inspect existing cashflow entries');
+  if (initialMonthlyError || initialAnnualError) {
+    throw new Error('Failed to load cashflow entries');
   }
 
+  const allMonthlyRows = (initialMonthlyRows ?? []) as RawEntryRow[];
+  const allAnnualRows = (initialAnnualRows ?? []) as RawEntryRow[];
+
   const monthlyCategoryIdsWithRows = new Set(
-    (existingMonthlyMeta ?? []).map((row) => row.category_id as string),
+    allMonthlyRows.map((row) => row.category_id),
   );
   const annualCategoryIdsWithRows = new Set(
-    (existingAnnualMeta ?? []).map((row) => row.category_id as string),
+    allAnnualRows.map((row) => row.category_id),
   );
 
   const seedPayloads: Array<Record<string, unknown>> = [];
@@ -215,6 +217,9 @@ export async function loadCashflowPageData(params: {
     }
   }
 
+  let monthlyRows: RawEntryRow[];
+  let annualRows: RawEntryRow[];
+
   if (seedPayloads.length > 0) {
     const { error: seedInsertError } = await supabase
       .from('entries')
@@ -222,31 +227,37 @@ export async function loadCashflowPageData(params: {
     if (seedInsertError && seedInsertError.code !== '23505') {
       throw new Error('Failed to seed default cashflow entries');
     }
-  }
 
-  const [
-    { data: monthlyRows, error: monthlyError },
-    { data: annualRows, error: annualError },
-  ] = await Promise.all([
-    supabase
-      .from('entries')
-      .select(ENTRY_COLUMNS)
-      .eq('household_id', householdId)
-      .eq('snapshot_id', snapshotId)
-      .eq('is_deleted', false)
-      .order('created_at', { ascending: true }),
-    supabase
-      .from('entries')
-      .select(ENTRY_COLUMNS)
-      .eq('household_id', householdId)
-      .is('snapshot_id', null)
-      .eq('year', params.year)
-      .eq('is_deleted', false)
-      .order('created_at', { ascending: true }),
-  ]);
+    const [
+      { data: reloadedMonthlyRows, error: monthlyError },
+      { data: reloadedAnnualRows, error: annualError },
+    ] = await Promise.all([
+      supabase
+        .from('entries')
+        .select(ENTRY_COLUMNS)
+        .eq('household_id', householdId)
+        .eq('snapshot_id', snapshotId)
+        .eq('is_deleted', false)
+        .order('created_at', { ascending: true }),
+      supabase
+        .from('entries')
+        .select(ENTRY_COLUMNS)
+        .eq('household_id', householdId)
+        .is('snapshot_id', null)
+        .eq('year', params.year)
+        .eq('is_deleted', false)
+        .order('created_at', { ascending: true }),
+    ]);
 
-  if (monthlyError || annualError) {
-    throw new Error('Failed to load cashflow entries');
+    if (monthlyError || annualError) {
+      throw new Error('Failed to load cashflow entries');
+    }
+
+    monthlyRows = (reloadedMonthlyRows ?? []) as RawEntryRow[];
+    annualRows = (reloadedAnnualRows ?? []) as RawEntryRow[];
+  } else {
+    monthlyRows = allMonthlyRows.filter((row) => !row.is_deleted);
+    annualRows = allAnnualRows.filter((row) => !row.is_deleted);
   }
 
   return {
@@ -258,8 +269,8 @@ export async function loadCashflowPageData(params: {
       year: params.year,
       month: params.month,
       categories: categoryRows.map(mapCategoryRow),
-      monthlyEntries: ((monthlyRows ?? []) as RawEntryRow[]).map(mapEntryRow),
-      annualEntries: ((annualRows ?? []) as RawEntryRow[]).map(mapEntryRow),
+      monthlyEntries: monthlyRows.map(mapEntryRow),
+      annualEntries: annualRows.map(mapEntryRow),
     },
   };
 }

@@ -98,18 +98,32 @@ const RIGHT_TABS: NavTab[] = [
   },
 ];
 
-function NavTabLink({ tab, pathname }: { tab: NavTab; pathname: string }) {
-  const active = tab.isActive(pathname);
+function NavTabLink({
+  tab,
+  pathname,
+  pendingHref,
+  onSelect,
+}: {
+  tab: NavTab;
+  pathname: string;
+  pendingHref: string | null;
+  onSelect: (href: string) => void;
+}) {
+  const isCurrent = tab.isActive(pathname);
+  const active = pendingHref ? pendingHref === tab.href : isCurrent;
+  const isPendingTarget = pendingHref === tab.href;
 
   return (
     <Link
       href={tab.href}
-      aria-current={active ? 'page' : undefined}
+      onClick={() => onSelect(tab.href)}
+      aria-current={isCurrent ? 'page' : undefined}
       className={[
         'relative flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-[var(--radius-control)] px-1 py-1 text-[11px] leading-tight transition-colors',
         active
           ? 'font-bold text-accent'
           : 'font-medium text-text-secondary hover:bg-canvas hover:text-text-primary',
+        isPendingTarget ? 'opacity-75' : '',
       ].join(' ')}
     >
       {active && (
@@ -131,12 +145,27 @@ function NavTabLink({ tab, pathname }: { tab: NavTab; pathname: string }) {
 export function BottomNav() {
   const pathname = usePathname() ?? '/';
   const [isSheetOpen, setIsSheetOpen] = useState(false);
+  const [pendingNav, setPendingNav] = useState<{
+    href: string;
+    from: string;
+  } | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+
+  const pendingHref =
+    pendingNav && pendingNav.from === pathname ? pendingNav.href : null;
 
   const handleCloseSheet = useCallback(() => {
     setIsSheetOpen(false);
     triggerRef.current?.focus();
   }, []);
+
+  const handleSelectTab = useCallback(
+    (href: string) => {
+      if (href === pathname) return;
+      setPendingNav({ href, from: pathname });
+    },
+    [pathname],
+  );
 
   return (
     <>
@@ -146,7 +175,13 @@ export function BottomNav() {
       >
         <div className="mx-auto grid max-w-md grid-cols-5 items-center gap-1 px-2 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))]">
           {LEFT_TABS.map((tab) => (
-            <NavTabLink key={tab.href} tab={tab} pathname={pathname} />
+            <NavTabLink
+              key={tab.href}
+              tab={tab}
+              pathname={pathname}
+              pendingHref={pendingHref}
+              onSelect={handleSelectTab}
+            />
           ))}
 
           <div className="flex items-center justify-center">
@@ -174,7 +209,13 @@ export function BottomNav() {
           </div>
 
           {RIGHT_TABS.map((tab) => (
-            <NavTabLink key={tab.href} tab={tab} pathname={pathname} />
+            <NavTabLink
+              key={tab.href}
+              tab={tab}
+              pathname={pathname}
+              pendingHref={pendingHref}
+              onSelect={handleSelectTab}
+            />
           ))}
         </div>
       </nav>
