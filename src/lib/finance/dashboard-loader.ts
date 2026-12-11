@@ -3,6 +3,7 @@ import {
   normalizeEntryName,
 } from '@/lib/actions/entries-rules';
 import {
+  ensureSnapshotId,
   ENTRY_COLUMNS,
   mapEntryRow,
   mapWalletRow,
@@ -140,9 +141,9 @@ export async function loadDashboardData(params?: {
 
   const [
     { data: household },
-    { data: initialCategories },
-    { data: walletRows },
-    { data: snapshotRows },
+    { data: initialCategories, error: categoriesError },
+    { data: walletRows, error: walletsError },
+    { data: snapshotRows, error: snapshotsError },
     { data: annualNonZeroRows },
     { data: recentTxRows },
   ] = await Promise.all([
@@ -187,50 +188,71 @@ export async function loadDashboardData(params?: {
       .limit(5),
   ]);
 
+  if (categoriesError) {
+    throw new Error('Failed to load household categories');
+  }
+  if (walletsError) {
+    throw new Error('Failed to load household wallets');
+  }
+  if (snapshotsError) {
+    throw new Error('Failed to load household snapshots');
+  }
+
   let categoryRows = (initialCategories ?? []) as RawCategoryRow[];
   if (categoryRows.length === 0) {
-    await supabase.rpc('seed_household_defaults', {
+    const { error: seedError } = await supabase.rpc('seed_household_defaults', {
       p_household_id: householdId,
     });
-    const { data: seededCategories } = await supabase
-      .from('categories')
-      .select('id, section, group_key, group_label, resume_bucket')
-      .eq('household_id', householdId)
-      .order('sort_order', { ascending: true });
+    if (seedError) {
+      throw new Error('Failed to seed household default categories');
+    }
+    const { data: seededCategories, error: seededCategoriesError } =
+      await supabase
+        .from('categories')
+        .select('id, section, group_key, group_label, resume_bucket')
+        .eq('household_id', householdId)
+        .order('sort_order', { ascending: true });
+    if (seededCategoriesError) {
+      throw new Error('Failed to load seeded household categories');
+    }
     categoryRows = (seededCategories ?? []) as RawCategoryRow[];
   }
 
   const snapshots = (snapshotRows ?? []) as RawSnapshotRow[];
-  const currentSnapshot = snapshots.find(
+  const existingCurrentSnapshot = snapshots.find(
     (s) => s.year === year && s.month === month,
   );
+  const currentSnapshotId =
+    existingCurrentSnapshot?.id ??
+    (await ensureSnapshotId(supabase, householdId, year, month));
   const prevSnapshot = snapshots.find(
     (s) => s.year === prevYear && s.month === prevMonth,
   );
 
   const [
-    { data: currentEntryRows },
-    { data: linkedExpenseRows },
-    { data: prevEntryRows },
+    { data: currentEntryRows, error: currentEntriesError },
+    { data: linkedExpenseRows, error: linkedExpensesError },
+    { data: prevEntryRows, error: prevEntriesError },
   ] = await Promise.all([
-    currentSnapshot?.id
+    currentSnapshotId
       ? supabase
           .from('entries')
           .select(ENTRY_COLUMNS)
           .eq('household_id', householdId)
-          .eq('snapshot_id', currentSnapshot.id)
+          .eq('snapshot_id', currentSnapshotId)
           .eq('is_deleted', false)
-      : Promise.resolve({ data: [] as RawEntryRow[] }),
-    currentSnapshot?.id
+      : Promise.resolve({ data: [] as RawEntryRow[], error: null }),
+    currentSnapshotId
       ? supabase
           .from('transactions')
           .select('entry_id, amount')
           .eq('household_id', householdId)
-          .eq('snapshot_id', currentSnapshot.id)
+          .eq('snapshot_id', currentSnapshotId)
           .eq('kind', 'expense')
           .not('entry_id', 'is', null)
       : Promise.resolve({
           data: [] as Array<{ entry_id: string | null; amount: number | string }>,
+          error: null,
         }),
     prevSnapshot?.id
       ? supabase
@@ -242,8 +264,13 @@ export async function loadDashboardData(params?: {
           .gt('amount', 0)
       : Promise.resolve({
           data: [] as Array<{ category_id: string; amount: number | string }>,
+          error: null,
         }),
   ]);
+
+  if (currentEntriesError || linkedExpensesError || prevEntriesError) {
+    throw new Error('Failed to load snapshot entries or realization data');
+  }
 
   const categoryById = new Map(categoryRows.map((c) => [c.id, c]));
   const currentEntries = ((currentEntryRows ?? []) as RawEntryRow[]).map(
@@ -439,7 +466,7 @@ export async function loadDashboardData(params?: {
       year,
       month,
       isActiveMonth,
-      snapshotId: currentSnapshot?.id ?? null,
+      snapshotId: currentSnapshotId ?? null,
       hasFilledCashflow,
       hasFilledMonthlyCashflow,
       hasNonZeroNeracaOrWallet,

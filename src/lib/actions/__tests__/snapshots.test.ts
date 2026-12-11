@@ -58,6 +58,7 @@ function makeSupabaseMock(options: {
   prevEntries?: MockEntry[];
   targetEntries?: MockEntry[];
   wallets?: Array<{ id: string; balance: number }>;
+  walletsError?: { message: string } | null;
 }) {
   const insertedEntries: Array<Record<string, unknown>> = [];
   const updatedEntries: Array<{ id: string; payload: Record<string, unknown> }> = [];
@@ -134,7 +135,10 @@ function makeSupabaseMock(options: {
       const chain: Record<string, unknown> = {};
       chain.eq = vi.fn(() => chain);
       chain.then = (resolve: (val: unknown) => void) =>
-        Promise.resolve({ data: options.wallets ?? [], error: null }).then(resolve);
+        Promise.resolve({
+          data: options.walletsError ? null : (options.wallets ?? []),
+          error: options.walletsError ?? null,
+        }).then(resolve);
       return { select: () => chain };
     }
 
@@ -585,5 +589,23 @@ describe('copyPreviousMonthSnapshot', () => {
     );
     expect(targetInserts).toHaveLength(1);
     expect(targetInserts[0].name).toBe('Komisi Proyek');
+  });
+
+  it('returns an error and aborts copying when the wallets query fails', async () => {
+    const mock = makeSupabaseMock({
+      prevSnapshot: { id: PREV_SNAPSHOT_ID, year: 2026, month: 11 },
+      targetSnapshot: { id: TARGET_SNAPSHOT_ID, year: 2026, month: 12 },
+      prevEntries: [],
+      targetEntries: [],
+      walletsError: { message: 'db connection error' },
+    });
+    createClientMock.mockResolvedValue(mock.client);
+
+    const result = await copyPreviousMonthSnapshot(2026, 12);
+
+    expect(result.ok).toBe(false);
+    expect(result.error).toMatch(/dompet/i);
+    expect(mock.insertedEntries).toHaveLength(0);
+    expect(mock.updatedEntries).toHaveLength(0);
   });
 });

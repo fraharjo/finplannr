@@ -113,22 +113,28 @@ export async function copyPreviousMonthSnapshot(
     (cat) => cat.section === 'neraca' && cat.group_key === 'asset_liquid',
   );
 
-  const [{ data: prevEntryRows, error: prevEntriesError }, { data: walletRows }] =
-    await Promise.all([
-      supabase
-        .from('entries')
-        .select(ENTRY_COLUMNS)
-        .eq('household_id', householdId)
-        .eq('snapshot_id', prevSnapshotId)
-        .eq('is_deleted', false),
-      supabase
-        .from('wallets')
-        .select('id, balance')
-        .eq('household_id', householdId),
-    ]);
+  const [
+    { data: prevEntryRows, error: prevEntriesError },
+    { data: walletRows, error: walletError },
+  ] = await Promise.all([
+    supabase
+      .from('entries')
+      .select(ENTRY_COLUMNS)
+      .eq('household_id', householdId)
+      .eq('snapshot_id', prevSnapshotId)
+      .eq('is_deleted', false),
+    supabase
+      .from('wallets')
+      .select('id, balance')
+      .eq('household_id', householdId),
+  ]);
 
   if (prevEntriesError) {
     return { ok: false, error: 'Gagal membaca data bulan sebelumnya.' };
+  }
+
+  if (walletError) {
+    return { ok: false, error: 'Gagal membaca saldo dompet rumah tangga.' };
   }
 
   const prevEntries = (prevEntryRows ?? []) as RawEntryRow[];
