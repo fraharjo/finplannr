@@ -33,6 +33,7 @@ export default async function NewTransactionPage({
 
   return (
     <NewTransactionView
+      key={initialMode}
       householdName={data.householdName}
       initialMode={initialMode}
       defaultTxDate={data.defaultTxDate}

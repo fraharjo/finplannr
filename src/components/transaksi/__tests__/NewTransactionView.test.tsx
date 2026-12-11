@@ -238,4 +238,105 @@ describe('NewTransactionView', () => {
       });
     });
   });
+
+  it('clears deleted Kartu Kredit entry and applies post-rollback wallet version so retry succeeds', async () => {
+    recordTransactionMock
+      .mockResolvedValueOnce({
+        ok: false,
+        conflict: true,
+        wallet: { ...WALLETS[0], balance: 5000000, version: 3 },
+        targetEntry: { ...CC_ENTRY, isDeleted: true, version: 3 },
+        error:
+          'Pos Kartu Kredit baru saja dihapus oleh pasangan Anda. Kirim ulang untuk membuat pos baru.',
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        wallet: { ...WALLETS[0], balance: 4500000, version: 4 },
+        targetEntry: {
+          ...CC_ENTRY,
+          id: 'entry-cc-new',
+          amount: 0,
+          isDeleted: false,
+          version: 2,
+        },
+      });
+
+    render(
+      <NewTransactionView
+        householdName="Keluarga Raharjo"
+        initialMode="bayar-cc"
+        defaultTxDate="2026-12-11"
+        initialWallets={WALLETS}
+        initialCreditCardDebtEntry={CC_ENTRY}
+        cashflowCategories={CATEGORIES}
+        cashflowEntries={CASHFLOW_ENTRIES}
+      />,
+    );
+
+    fireEvent.change(screen.getByLabelText('Nominal pembayaran'), {
+      target: { value: '500000' },
+    });
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Catat Pembayaran Kartu Kredit' }),
+    );
+
+    expect(await screen.findByRole('alert')).toBeTruthy();
+
+    // Retry immediately: must pass targetEntryId: null, expectedEntryVersion: undefined, and updated wallet version 3
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Catat Pembayaran Kartu Kredit' }),
+    );
+
+    await waitFor(() => {
+      expect(recordTransactionMock).toHaveBeenNthCalledWith(2, {
+        kind: 'cc_payment',
+        fromWalletId: 'w-bca',
+        amount: 500000,
+        targetEntryId: null,
+        expectedWalletVersion: 3,
+        expectedEntryVersion: undefined,
+        merchantOrNote: null,
+        txDate: '2026-12-11',
+      });
+    });
+
+    expect(await screen.findByRole('status')).toBeTruthy();
+  });
+
+  it('updates active mode tab when keyed by initialMode across route query transitions', () => {
+    const { rerender } = render(
+      <NewTransactionView
+        key="manual"
+        householdName="Keluarga Raharjo"
+        initialMode="manual"
+        defaultTxDate="2026-12-11"
+        initialWallets={WALLETS}
+        initialCreditCardDebtEntry={CC_ENTRY}
+        cashflowCategories={CATEGORIES}
+        cashflowEntries={CASHFLOW_ENTRIES}
+      />,
+    );
+
+    expect(
+      screen.getByRole('tab', { name: 'Input Manual' }).getAttribute('aria-selected'),
+    ).toBe('true');
+
+    rerender(
+      <NewTransactionView
+        key="tarik-tunai"
+        householdName="Keluarga Raharjo"
+        initialMode="tarik-tunai"
+        defaultTxDate="2026-12-11"
+        initialWallets={WALLETS}
+        initialCreditCardDebtEntry={CC_ENTRY}
+        cashflowCategories={CATEGORIES}
+        cashflowEntries={CASHFLOW_ENTRIES}
+      />,
+    );
+
+    expect(
+      screen.getByRole('tab', { name: 'Tarik Tunai' }).getAttribute('aria-selected'),
+    ).toBe('true');
+    expect(screen.getByRole('button', { name: 'Catat Tarik Tunai' })).toBeTruthy();
+  });
 });

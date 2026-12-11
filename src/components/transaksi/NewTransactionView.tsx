@@ -235,6 +235,13 @@ export function NewTransactionView({
     );
   }
 
+  function applyUpdatedCcEntry(updated: CashflowEntryDTO | undefined) {
+    if (!updated) {
+      return;
+    }
+    setCcEntry(updated.isDeleted ? null : updated);
+  }
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (isSubmitting) {
@@ -301,18 +308,14 @@ export function NewTransactionView({
           });
 
           if (!res.ok) {
-            if (res.targetEntry) {
-              setCcEntry(res.targetEntry);
-            }
+            applyUpdatedCcEntry(res.targetEntry);
             setErrorMessage(
               res.error ?? 'Gagal mencatat pengeluaran kartu kredit.',
             );
             return;
           }
 
-          if (res.targetEntry) {
-            setCcEntry(res.targetEntry);
-          }
+          applyUpdatedCcEntry(res.targetEntry);
           setAmount(0);
           setNote('');
           setSelectedCashflowEntryId('');
@@ -423,9 +426,7 @@ export function NewTransactionView({
 
       if (!res.ok) {
         applyUpdatedWallet(res.wallet);
-        if (res.targetEntry) {
-          setCcEntry(res.targetEntry);
-        }
+        applyUpdatedCcEntry(res.targetEntry);
         setErrorMessage(
           res.error ?? 'Gagal mencatat pembayaran kartu kredit.',
         );
@@ -433,9 +434,7 @@ export function NewTransactionView({
       }
 
       applyUpdatedWallet(res.wallet);
-      if (res.targetEntry) {
-        setCcEntry(res.targetEntry);
-      }
+      applyUpdatedCcEntry(res.targetEntry);
       setAmount(0);
       setNote('');
       setSuccessMessage(

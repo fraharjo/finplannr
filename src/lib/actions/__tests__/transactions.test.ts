@@ -57,6 +57,9 @@ function createSupabaseHarness(initialState: {
   entries?: MockEntryRow[];
   forceWalletUpdateConflictIds?: string[];
   forceEntryUpdateConflictIds?: string[];
+  failWalletUpdateCalls?: number[];
+  failTransactionInsertCalls?: number[];
+  onBeforeEntryUpdate?: () => void;
 }) {
   const wallets = new Map<string, MockWalletRow>(
     (initialState.wallets ?? []).map((w) => [w.id, { ...w }]),
@@ -74,6 +77,14 @@ function createSupabaseHarness(initialState: {
   const forceEntryConflict = new Set(
     initialState.forceEntryUpdateConflictIds ?? [],
   );
+  const failWalletUpdateCalls = new Set(
+    initialState.failWalletUpdateCalls ?? [],
+  );
+  const failTransactionInsertCalls = new Set(
+    initialState.failTransactionInsertCalls ?? [],
+  );
+  let walletUpdateCallCount = 0;
+  let txInsertCallCount = 0;
 
   const client = {
     auth: {
@@ -144,12 +155,14 @@ function createSupabaseHarness(initialState: {
             });
             updateChain.select = vi.fn(() => ({
               maybeSingle: async () => {
+                walletUpdateCallCount += 1;
                 const id = String(updateFilters.id ?? '');
                 walletUpdatePayloads.push({ id, payload });
                 const current = wallets.get(id);
                 if (
                   !current ||
                   forceWalletConflict.has(id) ||
+                  failWalletUpdateCalls.has(walletUpdateCallCount) ||
                   (updateFilters.household_id &&
                     current.household_id !== updateFilters.household_id) ||
                   (updateFilters.version !== undefined &&
@@ -206,6 +219,30 @@ function createSupabaseHarness(initialState: {
 
         return {
           select: () => selectChain,
+          insert: (payload: Record<string, unknown>) => {
+            const newId = '88888888-8888-4888-8888-888888888888';
+            const createdRow: MockEntryRow = {
+              id: newId,
+              snapshot_id: (payload.snapshot_id as string | null) ?? null,
+              year: (payload.year as number | null) ?? null,
+              household_id: String(payload.household_id ?? HOUSEHOLD_ID),
+              category_id: String(payload.category_id ?? DEBT_SHORT_CAT_ID),
+              name: String(payload.name ?? 'Kartu Kredit'),
+              amount: Number(payload.amount ?? 0),
+              is_mortgage: Boolean(payload.is_mortgage),
+              is_deleted: false,
+              deleted_by: null,
+              deleted_at: null,
+              version: 1,
+              updated_at: '2026-12-11T08:30:00Z',
+            };
+            entries.set(newId, createdRow);
+            return {
+              select: () => ({
+                single: async () => ({ data: { ...createdRow }, error: null }),
+              }),
+            };
+          },
           update: (payload: Record<string, unknown>) => {
             const updateFilters: Record<string, unknown> = {};
             const updateChain: Record<string, unknown> = {};
@@ -215,6 +252,7 @@ function createSupabaseHarness(initialState: {
             });
             updateChain.select = vi.fn(() => ({
               maybeSingle: async () => {
+                initialState.onBeforeEntryUpdate?.();
                 const id = String(updateFilters.id ?? '');
                 entryUpdatePayloads.push({ id, payload });
                 const current = entries.get(id);
@@ -253,6 +291,17 @@ function createSupabaseHarness(initialState: {
       if (table === 'transactions') {
         return {
           insert: (payload: Record<string, unknown>) => {
+            txInsertCallCount += 1;
+            if (failTransactionInsertCalls.has(txInsertCallCount)) {
+              return {
+                select: () => ({
+                  single: async () => ({
+                    data: null,
+                    error: { message: 'insert failed' },
+                  }),
+                }),
+              };
+            }
             const createdRow = {
               id: `tx-${insertedTransactions.length + 1}`,
               created_at: '2026-12-11T08:30:00Z',
@@ -264,6 +313,26 @@ function createSupabaseHarness(initialState: {
                 single: async () => ({ data: createdRow, error: null }),
               }),
             };
+          },
+          delete: () => {
+            const deleteFilters: Record<string, unknown> = {};
+            const deleteChain: Record<string, unknown> = {};
+            deleteChain.eq = vi.fn((col: string, val: unknown) => {
+              deleteFilters[col] = val;
+              return deleteChain;
+            });
+            deleteChain.then = (resolve: (val: unknown) => void) => {
+              if (deleteFilters.id) {
+                const idx = insertedTransactions.findIndex(
+                  (t) => t.id === deleteFilters.id,
+                );
+                if (idx >= 0) {
+                  insertedTransactions.splice(idx, 1);
+                }
+              }
+              return Promise.resolve({ error: null }).then(resolve);
+            };
+            return deleteChain;
           },
         };
       }
@@ -694,9 +763,277 @@ describe('transactions & wallet adjustment server actions', () => {
 
     expect(result.ok).toBe(false);
     expect(result.conflict).toBe(true);
-    // Bank balance must be rolled back to 2,000,000
+    // Bank balance must be rolled back to 2,000,000 and payload must carry the post-rollback version (v3)
     expect(harness.wallets.get(BANK_WALLET_ID)?.balance).toBe(2000000);
+    expect(harness.wallets.get(BANK_WALLET_ID)?.version).toBe(3);
+    expect(result.wallet).toMatchObject({
+      id: BANK_WALLET_ID,
+      balance: 2000000,
+      version: 3,
+    });
+    expect(result.targetWallet).toMatchObject({
+      id: CASH_WALLET_ID,
+      balance: 100000,
+      version: 2,
+    });
     expect(harness.wallets.get(CASH_WALLET_ID)?.balance).toBe(100000);
     expect(harness.insertedTransactions).toHaveLength(0);
+  });
+
+  it('deletes transfer tx and rolls back both wallets when adminFee expense insert fails', async () => {
+    const harness = createSupabaseHarness({
+      wallets: [
+        {
+          id: BANK_WALLET_ID,
+          household_id: HOUSEHOLD_ID,
+          name: 'BCA Utama',
+          type: 'bank',
+          balance: 2000000,
+          version: 1,
+          updated_at: '2026-12-11T08:00:00Z',
+        },
+        {
+          id: CASH_WALLET_ID,
+          household_id: HOUSEHOLD_ID,
+          name: 'Kas Tunai',
+          type: 'cash',
+          balance: 100000,
+          version: 1,
+          updated_at: '2026-12-11T08:00:00Z',
+        },
+      ],
+      failTransactionInsertCalls: [2], // adminFee expense insert fails
+    });
+    createClientMock.mockResolvedValue(harness.client);
+
+    const result = await recordTransaction({
+      kind: 'transfer',
+      fromWalletId: BANK_WALLET_ID,
+      toWalletId: CASH_WALLET_ID,
+      amount: 500000,
+      adminFee: 6500,
+      expectedFromWalletVersion: 1,
+      expectedToWalletVersion: 1,
+    });
+
+    expect(result.ok).toBe(false);
+    expect(result.error).toMatch(/biaya admin/i);
+    expect(harness.insertedTransactions).toHaveLength(0);
+    expect(harness.wallets.get(BANK_WALLET_ID)?.balance).toBe(2000000);
+    expect(harness.wallets.get(CASH_WALLET_ID)?.balance).toBe(100000);
+    expect(result.wallet?.version).toBe(3);
+    expect(result.targetWallet?.version).toBe(3);
+  });
+
+  it('returns post-rollback bank wallet version and surfaces rollback failure on cc_payment step-2 conflict', async () => {
+    const harness = createSupabaseHarness({
+      wallets: [
+        {
+          id: BANK_WALLET_ID,
+          household_id: HOUSEHOLD_ID,
+          name: 'Mandiri Gaji',
+          type: 'bank',
+          balance: 5000000,
+          version: 1,
+          updated_at: '2026-12-11T08:00:00Z',
+        },
+      ],
+      entries: [
+        {
+          id: CC_ENTRY_ID,
+          snapshot_id: SNAPSHOT_ID,
+          year: null,
+          household_id: HOUSEHOLD_ID,
+          category_id: DEBT_SHORT_CAT_ID,
+          name: 'Kartu Kredit',
+          amount: 1200000,
+          is_mortgage: false,
+          is_deleted: false,
+          deleted_by: null,
+          deleted_at: null,
+          version: 2,
+          updated_at: '2026-12-11T08:00:00Z',
+        },
+      ],
+    });
+    createClientMock.mockResolvedValue(harness.client);
+
+    const conflictResult = await recordTransaction({
+      kind: 'cc_payment',
+      fromWalletId: BANK_WALLET_ID,
+      amount: 500000,
+      targetEntryId: CC_ENTRY_ID,
+      expectedWalletVersion: 1,
+      expectedEntryVersion: 1, // stale!
+    });
+
+    expect(conflictResult.ok).toBe(false);
+    expect(conflictResult.conflict).toBe(true);
+    expect(conflictResult.wallet).toMatchObject({
+      id: BANK_WALLET_ID,
+      balance: 5000000,
+      version: 3,
+    });
+    expect(conflictResult.targetEntry).toMatchObject({
+      id: CC_ENTRY_ID,
+      amount: 1200000,
+      version: 2,
+    });
+    expect(harness.insertedTransactions).toHaveLength(0);
+
+    // Also test when compensating rollback itself fails
+    const failedRollbackHarness = createSupabaseHarness({
+      wallets: [
+        {
+          id: BANK_WALLET_ID,
+          household_id: HOUSEHOLD_ID,
+          name: 'Mandiri Gaji',
+          type: 'bank',
+          balance: 5000000,
+          version: 1,
+          updated_at: '2026-12-11T08:00:00Z',
+        },
+      ],
+      entries: [
+        {
+          id: CC_ENTRY_ID,
+          snapshot_id: SNAPSHOT_ID,
+          year: null,
+          household_id: HOUSEHOLD_ID,
+          category_id: DEBT_SHORT_CAT_ID,
+          name: 'Kartu Kredit',
+          amount: 1200000,
+          is_mortgage: false,
+          is_deleted: false,
+          deleted_by: null,
+          deleted_at: null,
+          version: 2,
+          updated_at: '2026-12-11T08:00:00Z',
+        },
+      ],
+      failWalletUpdateCalls: [2], // step-1 succeeds, rollback fails
+    });
+    createClientMock.mockResolvedValue(failedRollbackHarness.client);
+
+    const failedRollbackResult = await recordTransaction({
+      kind: 'cc_payment',
+      fromWalletId: BANK_WALLET_ID,
+      amount: 500000,
+      targetEntryId: CC_ENTRY_ID,
+      expectedWalletVersion: 1,
+      expectedEntryVersion: 1,
+    });
+
+    expect(failedRollbackResult.ok).toBe(false);
+    expect(failedRollbackResult.conflict).toBe(true);
+    expect(failedRollbackResult.wallet).toMatchObject({
+      id: BANK_WALLET_ID,
+      balance: 4500000,
+      version: 2,
+    });
+    expect(failedRollbackResult.error).toMatch(/Pembatalan otomatis/i);
+  });
+
+  it('handles soft-deleted Kartu Kredit mid-flight conflict with deletion message and recreates active entry when passed deleted targetEntryId', async () => {
+    const harnessRef: { current?: ReturnType<typeof createSupabaseHarness> } = {};
+    const harness = createSupabaseHarness({
+      wallets: [
+        {
+          id: BANK_WALLET_ID,
+          household_id: HOUSEHOLD_ID,
+          name: 'Mandiri Gaji',
+          type: 'bank',
+          balance: 5000000,
+          version: 1,
+          updated_at: '2026-12-11T08:00:00Z',
+        },
+      ],
+      entries: [
+        {
+          id: CC_ENTRY_ID,
+          snapshot_id: SNAPSHOT_ID,
+          year: null,
+          household_id: HOUSEHOLD_ID,
+          category_id: DEBT_SHORT_CAT_ID,
+          name: 'Kartu Kredit',
+          amount: 1000000,
+          is_mortgage: false,
+          is_deleted: false,
+          deleted_by: null,
+          deleted_at: null,
+          version: 1,
+          updated_at: '2026-12-11T08:00:00Z',
+        },
+      ],
+      onBeforeEntryUpdate: () => {
+        // Partner soft-deletes Kartu Kredit right after resolveCreditCardDebtEntry
+        const row = harnessRef.current?.entries.get(CC_ENTRY_ID);
+        if (row) {
+          row.is_deleted = true;
+          row.version += 1;
+        }
+      },
+    });
+    harnessRef.current = harness;
+    createClientMock.mockResolvedValue(harness.client);
+
+    // 1. Mid-flight deletion conflict returns deletion notice + latest deleted targetEntry + rolled back wallet
+    const midFlightConflict = await recordTransaction({
+      kind: 'cc_payment',
+      fromWalletId: BANK_WALLET_ID,
+      amount: 300000,
+      targetEntryId: CC_ENTRY_ID,
+      expectedWalletVersion: 1,
+      expectedEntryVersion: 1,
+    });
+
+    expect(midFlightConflict.ok).toBe(false);
+    expect(midFlightConflict.conflict).toBe(true);
+    expect(midFlightConflict.targetEntry?.isDeleted).toBe(true);
+    expect(midFlightConflict.error).toMatch(/dihapus/i);
+    expect(midFlightConflict.wallet).toMatchObject({
+      id: BANK_WALLET_ID,
+      balance: 5000000,
+      version: 3,
+    });
+
+    // 2. Subsequent credit_card expense even with deleted targetEntryId falls back to creating a new active Kartu Kredit entry
+    const cleanHarness = createSupabaseHarness({
+      entries: [
+        {
+          id: CC_ENTRY_ID,
+          snapshot_id: SNAPSHOT_ID,
+          year: null,
+          household_id: HOUSEHOLD_ID,
+          category_id: DEBT_SHORT_CAT_ID,
+          name: 'Kartu Kredit',
+          amount: 1000000,
+          is_mortgage: false,
+          is_deleted: true,
+          deleted_by: USER_ID,
+          deleted_at: '2026-12-11T08:25:00Z',
+          version: 2,
+          updated_at: '2026-12-11T08:25:00Z',
+        },
+      ],
+    });
+    createClientMock.mockResolvedValue(cleanHarness.client);
+
+    const recoveredExpense = await recordTransaction({
+      kind: 'expense',
+      paymentMethod: 'credit_card',
+      amount: 250000,
+      targetEntryId: CC_ENTRY_ID,
+      expectedEntryVersion: 2,
+      txDate: '2026-12-11',
+    });
+
+    expect(recoveredExpense.ok).toBe(true);
+    expect(recoveredExpense.targetEntry).toMatchObject({
+      name: 'Kartu Kredit',
+      amount: 250000,
+      isDeleted: false,
+    });
+    expect(recoveredExpense.targetEntry?.id).not.toBe(CC_ENTRY_ID);
   });
 });

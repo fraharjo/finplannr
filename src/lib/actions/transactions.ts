@@ -208,7 +208,9 @@ async function resolveCreditCardDebtEntry(
     snapshotId: string;
     targetEntryId?: string | null;
   },
-): Promise<{ entry: CashflowEntryDTO } | { error: string }> {
+): Promise<{ entry: CashflowEntryDTO; replacedDeletedTarget?: boolean } | { error: string }> {
+  let replacedDeletedTarget = false;
+
   if (params.targetEntryId) {
     if (!isValidUuid(params.targetEntryId)) {
       return { error: 'Pos utang kartu kredit tidak valid.' };
@@ -218,13 +220,13 @@ async function resolveCreditCardDebtEntry(
       .select(ENTRY_COLUMNS)
       .eq('id', params.targetEntryId)
       .eq('household_id', params.householdId)
-      .eq('is_deleted', false)
       .maybeSingle();
 
-    if (!data) {
-      return { error: 'Pos utang kartu kredit tidak ditemukan.' };
+    if (data && !(data as RawEntryRow).is_deleted) {
+      return { entry: mapEntryRow(data as RawEntryRow) };
     }
-    return { entry: mapEntryRow(data as RawEntryRow) };
+    // Target entry was deleted or missing; fall back to resolving/recreating active Kartu Kredit entry.
+    replacedDeletedTarget = true;
   }
 
   const { data: debtShortCat } = await supabase
@@ -250,7 +252,7 @@ async function resolveCreditCardDebtEntry(
     .maybeSingle();
 
   if (existingCc) {
-    return { entry: mapEntryRow(existingCc as RawEntryRow) };
+    return { entry: mapEntryRow(existingCc as RawEntryRow), replacedDeletedTarget };
   }
 
   const { data: insertedCc, error: insertError } = await supabase
@@ -270,7 +272,7 @@ async function resolveCreditCardDebtEntry(
   if (insertError || !insertedCc) {
     return { error: 'Gagal menyiapkan pos utang Kartu Kredit.' };
   }
-  return { entry: mapEntryRow(insertedCc as RawEntryRow) };
+  return { entry: mapEntryRow(insertedCc as RawEntryRow), replacedDeletedTarget };
 }
 
 async function updateEntryAmountWithVersion(
@@ -324,12 +326,14 @@ async function updateEntryAmountWithVersion(
       };
     }
 
+    const latest = mapEntryRow(latestRaw as RawEntryRow);
     return {
       ok: false,
       conflict: true,
-      latest: mapEntryRow(latestRaw as RawEntryRow),
-      error:
-        'Data utang kartu kredit telah diubah oleh pasangan Anda. Nilai terbaru dimuat.',
+      latest,
+      error: latest.isDeleted
+        ? 'Pos Kartu Kredit baru saja dihapus oleh pasangan Anda. Kirim ulang untuk membuat pos baru.'
+        : 'Data utang kartu kredit telah diubah oleh pasangan Anda. Nilai terbaru dimuat.',
     };
   }
 
@@ -568,7 +572,9 @@ export async function recordTransaction(
     }
     const ccEntry = ccResolved.entry;
 
-    const expectedEntryVersion = input.expectedEntryVersion ?? ccEntry.version;
+    const expectedEntryVersion = ccResolved.replacedDeletedTarget
+      ? ccEntry.version
+      : (input.expectedEntryVersion ?? ccEntry.version);
     const ccUpdate = await updateEntryAmountWithVersion(supabase, {
       entryId: ccEntry.id,
       householdId,
@@ -675,17 +681,21 @@ export async function recordTransaction(
     });
     if (!toUpdate.ok) {
       // Compensating rollback on source bank wallet
-      await updateWalletBalanceWithVersion(supabase, {
+      const rollback = await updateWalletBalanceWithVersion(supabase, {
         walletId: fromWallet.id,
         householdId,
         nextBalance: fromWallet.balance,
         expectedVersion: fromUpdate.wallet.version,
       });
+      const restoredWallet = rollback.ok ? rollback.wallet : rollback.latest;
       return {
         ok: false,
         conflict: toUpdate.conflict,
+        wallet: restoredWallet,
         targetWallet: toUpdate.latest,
-        error: toUpdate.error,
+        error: rollback.ok
+          ? toUpdate.error
+          : `${toUpdate.error} Pembatalan otomatis saldo rekening asal gagal; nilai terbaru telah dimuat.`,
       };
     }
 
@@ -709,7 +719,7 @@ export async function recordTransaction(
     });
 
     if (!transferTx) {
-      await Promise.all([
+      const [fromRollback, toRollback] = await Promise.all([
         updateWalletBalanceWithVersion(supabase, {
           walletId: fromWallet.id,
           householdId,
@@ -723,7 +733,15 @@ export async function recordTransaction(
           expectedVersion: toUpdate.wallet.version,
         }),
       ]);
-      return { ok: false, error: 'Gagal menyimpan catatan tarik tunai.' };
+      const rollbackFailed = !fromRollback.ok || !toRollback.ok;
+      return {
+        ok: false,
+        wallet: fromRollback.ok ? fromRollback.wallet : fromRollback.latest,
+        targetWallet: toRollback.ok ? toRollback.wallet : toRollback.latest,
+        error: rollbackFailed
+          ? 'Gagal menyimpan catatan tarik tunai dan pembatalan otomatis saldo tidak lengkap; periksa saldo terbaru.'
+          : 'Gagal menyimpan catatan tarik tunai.',
+      };
     }
 
     let adminFeeTx: TransactionDTO | null = null;
@@ -743,6 +761,38 @@ export async function recordTransaction(
         txDate,
         createdBy: userId,
       });
+
+      if (!adminFeeTx) {
+        await supabase
+          .from('transactions')
+          .delete()
+          .eq('id', transferTx.id)
+          .eq('household_id', householdId);
+
+        const [fromRollback, toRollback] = await Promise.all([
+          updateWalletBalanceWithVersion(supabase, {
+            walletId: fromWallet.id,
+            householdId,
+            nextBalance: fromWallet.balance,
+            expectedVersion: fromUpdate.wallet.version,
+          }),
+          updateWalletBalanceWithVersion(supabase, {
+            walletId: toWallet.id,
+            householdId,
+            nextBalance: toWallet.balance,
+            expectedVersion: toUpdate.wallet.version,
+          }),
+        ]);
+        const rollbackFailed = !fromRollback.ok || !toRollback.ok;
+        return {
+          ok: false,
+          wallet: fromRollback.ok ? fromRollback.wallet : fromRollback.latest,
+          targetWallet: toRollback.ok ? toRollback.wallet : toRollback.latest,
+          error: rollbackFailed
+            ? 'Gagal mencatat biaya admin dan pembatalan otomatis saldo tidak lengkap; periksa saldo terbaru.'
+            : 'Gagal mencatat biaya admin tarik tunai. Saldo dompet telah dikembalikan.',
+        };
+      }
     }
 
     revalidateFinancePaths();
@@ -784,7 +834,9 @@ export async function recordTransaction(
 
   const expectedWalletVersion =
     input.expectedWalletVersion ?? fromWallet.version;
-  const expectedEntryVersion = input.expectedEntryVersion ?? ccEntry.version;
+  const expectedEntryVersion = ccResolved.replacedDeletedTarget
+    ? ccEntry.version
+    : (input.expectedEntryVersion ?? ccEntry.version);
 
   const walletUpdate = await updateWalletBalanceWithVersion(supabase, {
     walletId: fromWallet.id,
@@ -811,17 +863,21 @@ export async function recordTransaction(
   });
   if (!ccUpdate.ok) {
     // Compensating rollback on bank wallet
-    await updateWalletBalanceWithVersion(supabase, {
+    const rollback = await updateWalletBalanceWithVersion(supabase, {
       walletId: fromWallet.id,
       householdId,
       nextBalance: fromWallet.balance,
       expectedVersion: walletUpdate.wallet.version,
     });
+    const restoredWallet = rollback.ok ? rollback.wallet : rollback.latest;
     return {
       ok: false,
       conflict: ccUpdate.conflict,
+      wallet: restoredWallet,
       targetEntry: ccUpdate.latest,
-      error: ccUpdate.error,
+      error: rollback.ok
+        ? ccUpdate.error
+        : `${ccUpdate.error} Pembatalan otomatis saldo rekening bank gagal; nilai terbaru telah dimuat.`,
     };
   }
 
@@ -843,7 +899,7 @@ export async function recordTransaction(
   });
 
   if (!tx) {
-    await Promise.all([
+    const [walletRollback, entryRollback] = await Promise.all([
       updateWalletBalanceWithVersion(supabase, {
         walletId: fromWallet.id,
         householdId,
@@ -858,7 +914,15 @@ export async function recordTransaction(
         expectedVersion: ccUpdate.entry.version,
       }),
     ]);
-    return { ok: false, error: 'Gagal menyimpan catatan pembayaran kartu kredit.' };
+    const rollbackFailed = !walletRollback.ok || !entryRollback.ok;
+    return {
+      ok: false,
+      wallet: walletRollback.ok ? walletRollback.wallet : walletRollback.latest,
+      targetEntry: entryRollback.ok ? entryRollback.entry : entryRollback.latest,
+      error: rollbackFailed
+        ? 'Gagal menyimpan pembayaran kartu kredit dan pembatalan otomatis tidak lengkap; periksa saldo terbaru.'
+        : 'Gagal menyimpan catatan pembayaran kartu kredit.',
+    };
   }
 
   revalidateFinancePaths();
