@@ -26,6 +26,7 @@ import {
   type CashflowEntryDTO,
   type CashflowPeriod,
 } from '@/lib/actions/entries-rules';
+import type { OnboardingMetadata } from '@/lib/actions/household-rules';
 import { formatRupiah } from '@/lib/format/rupiah';
 import { AddEntrySheet } from './AddEntrySheet';
 
@@ -40,6 +41,7 @@ export interface CashflowViewProps {
   initialAnnualEntries: CashflowEntryDTO[];
   actualMonthlyExpenseTotal?: number;
   fromCheckUp?: boolean;
+  monthlyEstimateRange?: OnboardingMetadata['monthlyEstimateRange'];
 }
 
 type RowSaveState =
@@ -53,6 +55,30 @@ interface UndoToastState {
   entry: CashflowEntryDTO;
   period: CashflowPeriod;
 }
+
+const ESTIMATE_TEMPLATES: Record<
+  'under_5m' | '5m_to_15m' | 'over_15m',
+  { label: string; income: number; needs: number; savings: number }
+> = {
+  under_5m: {
+    label: 'di bawah Rp5 juta',
+    income: 4_000_000,
+    needs: 2_500_000,
+    savings: 500_000,
+  },
+  '5m_to_15m': {
+    label: 'Rp5 juta - Rp15 juta',
+    income: 10_000_000,
+    needs: 5_500_000,
+    savings: 1_500_000,
+  },
+  over_15m: {
+    label: 'di atas Rp15 juta',
+    income: 20_000_000,
+    needs: 10_000_000,
+    savings: 4_000_000,
+  },
+};
 
 const SAVE_DEBOUNCE_MS = 600;
 
@@ -74,9 +100,12 @@ export function CashflowView({
   initialAnnualEntries,
   actualMonthlyExpenseTotal = 0,
   fromCheckUp = false,
+  monthlyEstimateRange = null,
 }: CashflowViewProps) {
   const router = useRouter();
   const [isNavigating, startTransition] = useTransition();
+  const [isApplyingTemplate, setIsApplyingTemplate] = useState(false);
+  const [dismissedTemplate, setDismissedTemplate] = useState(false);
 
   const [activePeriod, setActivePeriod] = useState<CashflowPeriod>(initialPeriod);
   const [categories, setCategories] =
@@ -764,6 +793,94 @@ export function CashflowView({
             </Link>
           </div>
         )}
+
+        {activePeriod === 'monthly' &&
+          !dismissedTemplate &&
+          monthlyEstimateRange &&
+          monthlyEstimateRange !== 'skipped' &&
+          monthlyEntries.every((entry) => entry.amount === 0) && (() => {
+            const template = ESTIMATE_TEMPLATES[monthlyEstimateRange];
+            async function handleApplyTemplate() {
+              if (isApplyingTemplate) return;
+              setIsApplyingTemplate(true);
+              try {
+                const catById = new Map(categories.map((c) => [c.id, c]));
+                const incomeEntry = monthlyEntries.find(
+                  (e) => catById.get(e.categoryId)?.resumeBucket === 'income',
+                );
+                const needsEntry = monthlyEntries.find((e) => {
+                  const bucket = catById.get(e.categoryId)?.resumeBucket;
+                  return bucket === 'household' || bucket === 'lifestyle';
+                });
+                const savingsEntry = monthlyEntries.find(
+                  (e) => catById.get(e.categoryId)?.resumeBucket === 'savings',
+                );
+
+                const updates: Array<{
+                  entry: CashflowEntryDTO;
+                  amount: number;
+                }> = [];
+                if (incomeEntry) {
+                  updates.push({ entry: incomeEntry, amount: template.income });
+                }
+                if (needsEntry) {
+                  updates.push({ entry: needsEntry, amount: template.needs });
+                }
+                if (savingsEntry) {
+                  updates.push({
+                    entry: savingsEntry,
+                    amount: template.savings,
+                  });
+                }
+
+                for (const item of updates) {
+                  const res = await upsertEntryWithVersion({
+                    id: item.entry.id,
+                    amount: item.amount,
+                    expectedVersion: item.entry.version,
+                  });
+                  if (res.ok && res.entry) {
+                    replaceEntryInState(res.entry);
+                  }
+                }
+                setDismissedTemplate(true);
+                router.refresh();
+              } finally {
+                setIsApplyingTemplate(false);
+              }
+            }
+
+            return (
+              <div className="rounded-[var(--radius-card)] border border-accent/25 bg-[#EFF6FF]/70 p-4 text-xs">
+                <p className="font-bold text-text-primary">
+                  Isi template budget awal ({template.label})?
+                </p>
+                <p className="mt-1 leading-relaxed text-text-secondary">
+                  Berdasarkan estimasi onboarding kamu, kita bisa isikan pos
+                  Pemasukan, Kebutuhan Pokok, dan Tabungan secara otomatis. Tetap
+                  bisa diedit kapan saja.
+                </p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    disabled={isApplyingTemplate}
+                    onClick={() => void handleApplyTemplate()}
+                    className="inline-flex min-h-[40px] items-center rounded-[var(--radius-control)] bg-accent px-3.5 font-semibold text-white transition-colors hover:bg-[#1E3A8A] disabled:opacity-60"
+                  >
+                    {isApplyingTemplate ? 'Mengisi template...' : 'Pakai Template'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isApplyingTemplate}
+                    onClick={() => setDismissedTemplate(true)}
+                    className="inline-flex min-h-[40px] items-center rounded-[var(--radius-control)] border border-border bg-surface px-3.5 font-semibold text-text-secondary"
+                  >
+                    Isi manual aja
+                  </button>
+                </div>
+              </div>
+            );
+          })()}
 
         {/* Period Tabs: Bulanan / Tahunan */}
         <div

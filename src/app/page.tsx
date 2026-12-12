@@ -126,6 +126,9 @@ export default async function BerandaPage() {
           month={data.month}
           canCopyPreviousMonth={data.canCopyPreviousMonth}
           previousPeriod={data.previousPeriod}
+          workspaceMode={data.workspaceMode}
+          primaryGoals={data.onboardingMeta.primaryGoals}
+          primaryWallet={data.primaryWallet}
         />
       </AppShell>
     );

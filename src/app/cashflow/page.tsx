@@ -63,6 +63,7 @@ export default async function CashflowPage({
       initialAnnualEntries={data.annualEntries}
       actualMonthlyExpenseTotal={data.actualMonthlyExpenseTotal}
       fromCheckUp={rawFrom === 'checkup'}
+      monthlyEstimateRange={data.monthlyEstimateRange}
     />
   );
 }

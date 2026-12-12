@@ -3,6 +3,12 @@ import {
   normalizeEntryName,
 } from '@/lib/actions/entries-rules';
 import {
+  isValidWorkspaceMode,
+  parseOnboardingMeta,
+  type OnboardingMetadata,
+  type WorkspaceMode,
+} from '@/lib/actions/household-rules';
+import {
   ensureSnapshotId,
   ENTRY_COLUMNS,
   mapEntryRow,
@@ -50,9 +56,19 @@ export interface RecentTransactionItem {
   entryName: string | null;
 }
 
+export interface PrimaryWalletSummary {
+  id: string;
+  name: string;
+  balance: number;
+  version: number;
+}
+
 export interface DashboardData {
   householdId: string;
   householdName: string;
+  workspaceMode: WorkspaceMode;
+  onboardingMeta: OnboardingMetadata;
+  primaryWallet: PrimaryWalletSummary | null;
   year: number;
   month: number;
   isActiveMonth: boolean;
@@ -156,7 +172,7 @@ export async function loadDashboardData(params?: {
   ] = await Promise.all([
     supabase
       .from('households')
-      .select('name')
+      .select('name, mode, onboarding_meta')
       .eq('id', householdId)
       .maybeSingle(),
     supabase
@@ -481,11 +497,31 @@ export async function loadDashboardData(params?: {
     entryName: tx.entry_id ? (entryById.get(tx.entry_id)?.name ?? null) : null,
   }));
 
+  const workspaceMode: WorkspaceMode = isValidWorkspaceMode(
+    (household as { mode?: unknown } | null)?.mode,
+  )
+    ? ((household as { mode: WorkspaceMode }).mode)
+    : 'household';
+  const onboardingMeta = parseOnboardingMeta(
+    (household as { onboarding_meta?: unknown } | null)?.onboarding_meta,
+  );
+  const firstWallet = wallets[0] ?? null;
+
   return {
     status: 'ready',
     data: {
       householdId,
       householdName: (household?.name as string | undefined) ?? 'Rumah Tangga',
+      workspaceMode,
+      onboardingMeta,
+      primaryWallet: firstWallet
+        ? {
+            id: firstWallet.id,
+            name: firstWallet.name,
+            balance: firstWallet.balance,
+            version: firstWallet.version,
+          }
+        : null,
       year,
       month,
       isActiveMonth,

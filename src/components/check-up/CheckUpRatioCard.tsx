@@ -8,6 +8,7 @@ interface CheckUpRatioCardProps {
   ratio: RatioResult;
   year: number;
   month: number;
+  isPriority?: boolean;
 }
 
 const RATIO_FORMULAS: Record<RatioId, string> = {
@@ -56,7 +57,12 @@ function getStatusPillClasses(status: EvaluationStatus): string {
   return 'border border-border bg-canvas text-text-secondary';
 }
 
-export function CheckUpRatioCard({ ratio, year, month }: CheckUpRatioCardProps) {
+export function CheckUpRatioCard({
+  ratio,
+  year,
+  month,
+  isPriority = false,
+}: CheckUpRatioCardProps) {
   const [showFormula, setShowFormula] = useState(false);
   const cta = RATIO_CTAS[ratio.id];
   const ctaHref = `/${cta.route}?year=${year}&month=${month}&from=checkup`;
@@ -66,7 +72,14 @@ export function CheckUpRatioCard({ ratio, year, month }: CheckUpRatioCardProps) 
       <div className="flex items-start justify-between gap-2">
         <div className="flex min-w-0 items-start gap-1.5">
           <div className="min-w-0">
-            <h3 className="text-sm font-bold text-text-primary">{ratio.name}</h3>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <h3 className="text-sm font-bold text-text-primary">{ratio.name}</h3>
+              {isPriority && (
+                <span className="rounded-full bg-[#EFF6FF] px-2 py-0.5 text-[10px] font-semibold text-accent">
+                  Prioritas Kamu
+                </span>
+              )}
+            </div>
             <p className="mt-0.5 text-xs text-text-secondary tabular-nums">
               Target: {ratio.benchmarkLabel}
             </p>

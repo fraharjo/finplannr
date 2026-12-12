@@ -20,13 +20,6 @@ const GOAL_OPTIONS = [
   { id: 'check_up', label: 'Cek kesehatan finansial' },
 ] as const;
 
-const CADENCE_OPTIONS = [
-  { id: 'daily_weekly', label: 'Tiap ada transaksi / mingguan' },
-  { id: 'weekly', label: 'Seminggu sekali pas santai' },
-  { id: 'monthly', label: 'Sebulan sekali pas gajian' },
-  { id: 'casual', label: 'Belum tentu, seingatnya aja' },
-] as const;
-
 const ESTIMATE_OPTIONS = [
   { id: 'under_5m', label: 'Di bawah Rp5 juta' },
   { id: '5m_to_15m', label: 'Rp5 juta - Rp15 juta' },
@@ -35,20 +28,16 @@ const ESTIMATE_OPTIONS = [
 ] as const;
 
 /**
- * 5-step conversational Guided Onboarding replacing the mandatory household form.
- * Supports Solo, Household, and Explore modes.
+ * 3-step conversational Guided Onboarding replacing the mandatory household form.
+ * Supports Solo, Household, and Explore modes and immediately personalizes the app.
  */
 export function GuidedOnboardingFlow({ userLabel }: GuidedOnboardingFlowProps) {
   const router = useRouter();
-  const [step, setStep] = useState<1 | 2 | 3 | 4 | 5>(1);
+  const [step, setStep] = useState<1 | 2 | 3>(1);
   const [mode, setMode] = useState<WorkspaceMode>('solo');
   const [askHouseholdName, setAskHouseholdName] = useState(false);
   const [customName, setCustomName] = useState('');
   const [primaryGoals, setPrimaryGoals] = useState<string[]>([]);
-  const [trackingCadence, setTrackingCadence] = useState<string | null>(null);
-  const [monthlyEstimateRange, setMonthlyEstimateRange] = useState<
-    string | null
-  >(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const submitLockRef = useRef(false);
@@ -102,7 +91,7 @@ export function GuidedOnboardingFlow({ userLabel }: GuidedOnboardingFlowProps) {
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-2">
         <p className="text-xs font-medium text-text-secondary">
-          Halo {userLabel} · Langkah {step} dari 5
+          Halo {userLabel} · Langkah {step} dari 3
         </p>
         <button
           type="button"
@@ -290,44 +279,9 @@ export function GuidedOnboardingFlow({ userLabel }: GuidedOnboardingFlowProps) {
       {step === 3 && (
         <div className="space-y-3">
           <div className="rounded-[var(--radius-control)] border border-border bg-canvas px-4 py-3 text-sm leading-relaxed text-text-primary">
-            Biasanya lo lebih nyaman catat atau ngecek duit gimana?
-          </div>
-
-          <div className="flex flex-col gap-2">
-            {CADENCE_OPTIONS.map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => {
-                  markInteracted();
-                  setTrackingCadence(opt.id);
-                  setStep(4);
-                }}
-                className="min-h-[44px] rounded-[var(--radius-control)] border border-border bg-surface px-4 py-2.5 text-left text-sm font-semibold text-text-primary transition-colors hover:border-accent hover:bg-[#EFF6FF]"
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-
-          <button
-            type="button"
-            onClick={() => {
-              markInteracted();
-              setStep(2);
-            }}
-            className="min-h-[44px] rounded-[var(--radius-control)] border border-border bg-surface px-4 text-sm font-semibold text-text-secondary"
-          >
-            Kembali
-          </button>
-        </div>
-      )}
-
-      {step === 4 && (
-        <div className="space-y-3">
-          <div className="rounded-[var(--radius-control)] border border-border bg-canvas px-4 py-3 text-sm leading-relaxed text-text-primary">
             Gambaran kasarnya, pemasukan atau pengeluaran bulanan lo di kisaran
-            mana? (Opsional, angka asli tetap lo isi sendiri)
+            mana? Ini dipakai buat nyiapin template budget awal (tetap bisa
+            diubah nanti).
           </div>
 
           <div className="flex flex-col gap-2">
@@ -335,73 +289,26 @@ export function GuidedOnboardingFlow({ userLabel }: GuidedOnboardingFlowProps) {
               <button
                 key={opt.id}
                 type="button"
+                disabled={isSubmitting}
                 onClick={() => {
                   markInteracted();
-                  setMonthlyEstimateRange(opt.id);
-                  setStep(5);
+                  void submitProvision(
+                    {
+                      mode,
+                      name: resolvedName,
+                      primaryGoals,
+                      trackingCadence: null,
+                      monthlyEstimateRange: opt.id,
+                      skipped: false,
+                    },
+                    '/',
+                  );
                 }}
-                className="min-h-[44px] rounded-[var(--radius-control)] border border-border bg-surface px-4 py-2.5 text-left text-sm font-semibold text-text-primary transition-colors hover:border-accent hover:bg-[#EFF6FF]"
+                className="min-h-[44px] rounded-[var(--radius-control)] border border-border bg-surface px-4 py-2.5 text-left text-sm font-semibold text-text-primary transition-colors hover:border-accent hover:bg-[#EFF6FF] disabled:opacity-60"
               >
-                {opt.label}
+                {isSubmitting ? 'Menyiapkan ruang kerja...' : opt.label}
               </button>
             ))}
-          </div>
-
-          <button
-            type="button"
-            onClick={() => {
-              markInteracted();
-              setStep(3);
-            }}
-            className="min-h-[44px] rounded-[var(--radius-control)] border border-border bg-surface px-4 text-sm font-semibold text-text-secondary"
-          >
-            Kembali
-          </button>
-        </div>
-      )}
-
-      {step === 5 && (
-        <div className="space-y-3">
-          <div className="rounded-[var(--radius-control)] border border-border bg-canvas p-4 text-sm">
-            <p className="font-bold text-text-primary">Ringkasan Ruang Kerja</p>
-            <dl className="mt-2 space-y-1.5 text-xs">
-              <div className="flex justify-between gap-2">
-                <dt className="text-text-secondary">Nama ruang kerja</dt>
-                <dd className="font-semibold text-text-primary">
-                  {resolvedName}
-                </dd>
-              </div>
-              <div className="flex justify-between gap-2">
-                <dt className="text-text-secondary">Mode</dt>
-                <dd className="font-semibold text-text-primary">
-                  {mode === 'household'
-                    ? 'Bareng pasangan / keluarga'
-                    : mode === 'solo'
-                      ? 'Pribadi (bisa undang nanti)'
-                      : 'Explore'}
-                </dd>
-              </div>
-              <div className="flex justify-between gap-2">
-                <dt className="text-text-secondary">Fokus utama</dt>
-                <dd className="text-right font-semibold text-text-primary">
-                  {primaryGoals.length > 0
-                    ? primaryGoals
-                        .map(
-                          (g) =>
-                            GOAL_OPTIONS.find((opt) => opt.id === g)?.label ?? g,
-                        )
-                        .join(', ')
-                    : 'Umum'}
-                </dd>
-              </div>
-              <div className="flex justify-between gap-2">
-                <dt className="text-text-secondary">Ritme catat</dt>
-                <dd className="text-right font-semibold text-text-primary">
-                  {CADENCE_OPTIONS.find((opt) => opt.id === trackingCadence)
-                    ?.label ?? 'Belum dipilih'}
-                </dd>
-              </div>
-            </dl>
           </div>
 
           {error && (
@@ -413,60 +320,17 @@ export function GuidedOnboardingFlow({ userLabel }: GuidedOnboardingFlowProps) {
             </p>
           )}
 
-          <div className="flex flex-col gap-2">
-            <button
-              type="button"
-              disabled={isSubmitting}
-              onClick={() =>
-                void submitProvision(
-                  {
-                    mode,
-                    name: resolvedName,
-                    primaryGoals,
-                    trackingCadence,
-                    monthlyEstimateRange,
-                    skipped: false,
-                  },
-                  '/',
-                )
-              }
-              className="min-h-[44px] w-full rounded-[var(--radius-control)] bg-accent px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#1E3A8A] disabled:opacity-60"
-            >
-              {isSubmitting ? 'Menyiapkan ruang kerja...' : 'Gas, masuk ke aplikasi'}
-            </button>
-            <button
-              type="button"
-              disabled={isSubmitting}
-              onClick={() =>
-                void submitProvision(
-                  {
-                    mode,
-                    name: resolvedName,
-                    primaryGoals,
-                    trackingCadence,
-                    monthlyEstimateRange,
-                    skipped: false,
-                  },
-                  '/cashflow',
-                )
-              }
-              className="min-h-[44px] w-full rounded-[var(--radius-control)] border border-border bg-surface px-4 py-2.5 text-sm font-semibold text-text-primary transition-colors hover:bg-canvas disabled:opacity-60"
-            >
-              Sesuaikan posnya dulu
-            </button>
-            <button
-              type="button"
-              disabled={isSubmitting}
-              onClick={() => {
-                markInteracted();
-                setStep(1);
-                setAskHouseholdName(false);
-              }}
-              className="min-h-[44px] w-full rounded-[var(--radius-control)] px-4 py-2 text-xs font-semibold text-text-secondary hover:text-text-primary"
-            >
-              Ulangi dari awal
-            </button>
-          </div>
+          <button
+            type="button"
+            disabled={isSubmitting}
+            onClick={() => {
+              markInteracted();
+              setStep(2);
+            }}
+            className="min-h-[44px] rounded-[var(--radius-control)] border border-border bg-surface px-4 text-sm font-semibold text-text-secondary disabled:opacity-60"
+          >
+            Kembali
+          </button>
         </div>
       )}
     </div>

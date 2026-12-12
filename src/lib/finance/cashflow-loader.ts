@@ -4,6 +4,10 @@ import type {
   CashflowSection,
 } from '@/lib/actions/entries-rules';
 import {
+  parseOnboardingMeta,
+  type OnboardingMetadata,
+} from '@/lib/actions/household-rules';
+import {
   ensureSnapshotId,
   ENTRY_COLUMNS,
   mapEntryRow,
@@ -16,6 +20,7 @@ import { createClient } from '@/lib/supabase/server';
 export interface CashflowPageData {
   householdId: string;
   householdName: string;
+  monthlyEstimateRange: OnboardingMetadata['monthlyEstimateRange'];
   snapshotId: string;
   year: number;
   month: number;
@@ -89,7 +94,7 @@ export async function loadCashflowPageData(params: {
   ] = await Promise.all([
     supabase
       .from('households')
-      .select('name')
+      .select('name, onboarding_meta')
       .eq('id', householdId)
       .maybeSingle(),
     supabase
@@ -273,11 +278,16 @@ export async function loadCashflowPageData(params: {
     annualRows = allAnnualRows.filter((row) => !row.is_deleted);
   }
 
+  const onboardingMeta = parseOnboardingMeta(
+    (household as { onboarding_meta?: unknown } | null)?.onboarding_meta,
+  );
+
   return {
     status: 'ready',
     data: {
       householdId,
       householdName: (household?.name as string | undefined) ?? 'Rumah Tangga',
+      monthlyEstimateRange: onboardingMeta.monthlyEstimateRange,
       snapshotId,
       year: params.year,
       month: params.month,

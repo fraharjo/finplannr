@@ -59,7 +59,7 @@ describe('GuidedOnboardingFlow', () => {
     expect(pushMock).toHaveBeenCalledWith('/');
   });
 
-  it('walks through Solo mode 5 steps and submits structured onboarding profile', async () => {
+  it('walks through Solo mode 3 steps and submits structured onboarding profile', async () => {
     render(<GuidedOnboardingFlow userLabel="Fadli" />);
 
     // Step 1: Solo
@@ -74,20 +74,9 @@ describe('GuidedOnboardingFlow', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: /lanjut/i }));
 
-    // Step 3: Cadence
-    fireEvent.click(
-      screen.getByRole('button', { name: /seminggu sekali pas santai/i }),
-    );
-
-    // Step 4: Optional estimate
+    // Step 3: Optional estimate submits directly
     fireEvent.click(
       screen.getByRole('button', { name: /rp5 juta - rp15 juta/i }),
-    );
-
-    // Step 5: Summary & Confirm
-    expect(screen.getByText('Keuangan Pribadi')).toBeTruthy();
-    fireEvent.click(
-      screen.getByRole('button', { name: /gas, masuk ke aplikasi/i }),
     );
 
     await waitFor(() => {
@@ -95,7 +84,7 @@ describe('GuidedOnboardingFlow', () => {
         mode: 'solo',
         name: 'Keuangan Pribadi',
         primaryGoals: ['cashflow', 'emergency_fund'],
-        trackingCadence: 'weekly',
+        trackingCadence: null,
         monthlyEstimateRange: '5m_to_15m',
         skipped: false,
       });

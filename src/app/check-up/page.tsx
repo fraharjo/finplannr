@@ -9,6 +9,7 @@ import {
   formatIndonesianMonthYear,
   getJakartaYearMonth,
 } from '@/lib/actions/entries-rules';
+import { getPriorityRatioIdsForGoals } from '@/lib/actions/household-rules';
 import { loadDashboardData } from '@/lib/finance/dashboard-loader';
 
 export const dynamic = 'force-dynamic';
@@ -69,6 +70,14 @@ export default async function CheckUpPage({ searchParams }: CheckUpPageProps) {
   ).length;
   const hasDebtConsistencyGap =
     resume.cashflow.totalDebtInstallment > 0 && resume.neraca.totalDebt === 0;
+  const priorityRatioIds = getPriorityRatioIdsForGoals(
+    data.onboardingMeta.primaryGoals,
+  );
+  const sortedRatios = [...checkUp.ratios].sort((a, b) => {
+    const aPriority = priorityRatioIds.has(a.id) ? 0 : 1;
+    const bPriority = priorityRatioIds.has(b.id) ? 0 : 1;
+    return aPriority - bPriority;
+  });
 
   return (
     <AppShell
@@ -140,14 +149,15 @@ export default async function CheckUpPage({ searchParams }: CheckUpPageProps) {
           </section>
         )}
 
-        {/* All 8 Ratios (sorted: kurang -> aman -> uncomputable) */}
+        {/* All 8 Ratios (prioritized by onboarding goals, then kurang -> aman -> uncomputable) */}
         <section aria-label="Daftar 8 rasio keuangan" className="space-y-3">
-          {checkUp.ratios.map((ratio) => (
+          {sortedRatios.map((ratio) => (
             <CheckUpRatioCard
               key={ratio.id}
               ratio={ratio}
               year={data.year}
               month={data.month}
+              isPriority={priorityRatioIds.has(ratio.id)}
             />
           ))}
         </section>

@@ -272,3 +272,75 @@ export function buildOnboardingMetadata(input: GuidedOnboardingInput): {
     skipped: Boolean(input.skipped),
   };
 }
+
+export interface OnboardingMetadata {
+  primaryGoals: string[];
+  trackingCadence: string | null;
+  monthlyEstimateRange: 'under_5m' | '5m_to_15m' | 'over_15m' | 'skipped' | null;
+  skipped: boolean;
+}
+
+export const GOAL_LABELS: Record<string, string> = {
+  cashflow: 'Rapihin pengeluaran',
+  emergency_fund: 'Dana darurat',
+  debt: 'Cicilan & utang',
+  investments: 'Tabungan & investasi',
+  check_up: 'Cek kesehatan finansial',
+};
+
+const GOAL_TO_RATIOS: Record<string, readonly string[]> = {
+  emergency_fund: ['liquidity', 'liquid_to_net_worth'],
+  cashflow: ['savings', 'liquidity'],
+  debt: ['debt_service', 'non_mortgage_debt_service', 'debt_to_asset', 'solvency'],
+  investments: ['invest_to_net_worth', 'savings'],
+  check_up: [],
+};
+
+/**
+ * Safely parses `households.onboarding_meta` JSONB from Supabase into typed metadata.
+ */
+export function parseOnboardingMeta(raw: unknown): OnboardingMetadata {
+  if (!raw || typeof raw !== 'object') {
+    return {
+      primaryGoals: [],
+      trackingCadence: null,
+      monthlyEstimateRange: null,
+      skipped: false,
+    };
+  }
+  const obj = raw as Record<string, unknown>;
+  const parsed = buildOnboardingMetadata({
+    mode: 'solo',
+    primaryGoals: Array.isArray(obj.primaryGoals)
+      ? (obj.primaryGoals as string[])
+      : [],
+    trackingCadence:
+      typeof obj.trackingCadence === 'string' ? obj.trackingCadence : null,
+    monthlyEstimateRange:
+      typeof obj.monthlyEstimateRange === 'string'
+        ? obj.monthlyEstimateRange
+        : null,
+    skipped: Boolean(obj.skipped),
+  });
+
+  return {
+    ...parsed,
+    monthlyEstimateRange:
+      parsed.monthlyEstimateRange as OnboardingMetadata['monthlyEstimateRange'],
+  };
+}
+
+/**
+ * Returns the set of Check Up ratio IDs prioritized by the user's onboarding goals.
+ */
+export function getPriorityRatioIdsForGoals(goals: string[]): Set<string> {
+  const result = new Set<string>();
+  for (const goal of goals) {
+    const mapped = GOAL_TO_RATIOS[goal];
+    if (!mapped) continue;
+    for (const ratioId of mapped) {
+      result.add(ratioId);
+    }
+  }
+  return result;
+}
