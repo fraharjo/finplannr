@@ -200,18 +200,29 @@ export async function createGuidedHouseholdAction(
     };
   }
 
-  // Hide optional categories (Kebutuhan Anak/Hewan, Cicilan) when not applicable
+  // Show/hide optional categories (Kebutuhan Anak, Hewan Peliharaan, Cicilan) separately
   if (!input.skipped && typeof supabase.from === 'function') {
     const situations = new Set(meta.situations ?? []);
-    const hasChildrenOrPets =
-      situations.has('has_children') || situations.has('has_pets');
+    const hasChildren = situations.has('has_children');
+    const hasPets = situations.has('has_pets');
     const hasDebt =
       situations.has('has_debt') || meta.primaryGoals.includes('debt');
 
     const keysToHide: string[] = [];
-    if (!hasChildrenOrPets) {
+    const keysToShow: string[] = [];
+
+    if (hasChildren) {
+      keysToShow.push('children_pets');
+    } else {
       keysToHide.push('children_pets');
     }
+
+    if (hasPets) {
+      keysToShow.push('pets');
+    } else {
+      keysToHide.push('pets');
+    }
+
     if (!hasDebt) {
       keysToHide.push('debt_installment');
     }
@@ -223,6 +234,15 @@ export async function createGuidedHouseholdAction(
         .eq('household_id', householdId as string)
         .eq('section', 'cashflow_monthly')
         .in('group_key', keysToHide);
+    }
+
+    if (keysToShow.length > 0) {
+      await supabase
+        .from('categories')
+        .update({ is_hidden: false })
+        .eq('household_id', householdId as string)
+        .eq('section', 'cashflow_monthly')
+        .in('group_key', keysToShow);
     }
   }
 

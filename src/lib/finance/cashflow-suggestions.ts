@@ -133,11 +133,11 @@ const CATEGORY_POS_SPECS: Record<string, CategoryPosSpec> = {
   children_pets: {
     defaultItems: [],
     frequentChips: [
+      { name: 'Uang Sekolah' },
+      { name: 'Jajan' },
       { name: 'Les' },
       { name: 'Antar Jemput' },
       { name: 'Pakaian' },
-      { name: 'Makanan Hewan' },
-      { name: 'Dokter Hewan' },
     ],
     searchPool: [
       { name: 'Uang Sekolah' },
@@ -146,9 +146,22 @@ const CATEGORY_POS_SPECS: Record<string, CategoryPosSpec> = {
       { name: 'Les' },
       { name: 'Antar Jemput' },
       { name: 'Pakaian' },
+      { name: 'Susu' },
+      { name: 'Pampers' },
+    ],
+  },
+  pets: {
+    defaultItems: [],
+    frequentChips: [
       { name: 'Makanan Hewan' },
       { name: 'Dokter Hewan' },
       { name: 'Grooming & Pasir' },
+    ],
+    searchPool: [
+      { name: 'Makanan Hewan' },
+      { name: 'Dokter Hewan' },
+      { name: 'Grooming & Pasir' },
+      { name: 'Vitamin & Vaksin' },
     ],
   },
   social: {

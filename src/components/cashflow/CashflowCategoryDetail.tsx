@@ -118,8 +118,10 @@ export function CashflowCategoryDetail({
   );
 
   const isIncome = category.groupKey === 'income';
-  const isChildrenPetsEmpty =
+  const isChildrenEmpty =
     category.groupKey === 'children_pets' && activeEntries.length === 0;
+  const isPetsEmpty =
+    category.groupKey === 'pets' && activeEntries.length === 0;
 
   // Auto-focus Gaji Utama when income screen is completely empty
   useEffect(() => {
@@ -468,32 +470,39 @@ export function CashflowCategoryDetail({
         )}
       </section>
 
-      {/* Children/Pets Choice when empty */}
-      {isChildrenPetsEmpty && (
+      {/* Children or Pets Starter Choices when empty */}
+      {(isChildrenEmpty || isPetsEmpty) && (
         <section className="rounded-[var(--radius-card)] border border-border bg-surface p-4">
           <p className="text-sm font-bold text-text-primary">
-            Pilih kebutuhan yang relevan
+            {isChildrenEmpty
+              ? 'Tambahkan pos kebutuhan anak'
+              : 'Tambahkan pos hewan peliharaan'}
           </p>
           <p className="mt-1 text-xs text-text-secondary">
-            Kategori ini kosong sampai kamu memilih Anak atau Hewan peliharaan.
+            {isChildrenEmpty
+              ? 'Mulai cepat dengan pos Uang Sekolah, Jajan, dan Kesehatan.'
+              : 'Mulai cepat dengan pos Makanan Hewan, Dokter Hewan, dan Grooming.'}
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
-            <button
-              type="button"
-              disabled={isAdding}
-              onClick={() => void handleStarterChoice('anak')}
-              className="inline-flex min-h-[44px] items-center rounded-[var(--radius-control)] border border-accent/40 bg-[#EFF6FF] px-4 text-xs font-semibold text-accent"
-            >
-              Punya Anak
-            </button>
-            <button
-              type="button"
-              disabled={isAdding}
-              onClick={() => void handleStarterChoice('hewan')}
-              className="inline-flex min-h-[44px] items-center rounded-[var(--radius-control)] border border-border bg-canvas px-4 text-xs font-semibold text-text-primary"
-            >
-              Punya Hewan
-            </button>
+            {isChildrenEmpty ? (
+              <button
+                type="button"
+                disabled={isAdding}
+                onClick={() => void handleStarterChoice('anak')}
+                className="inline-flex min-h-[44px] items-center rounded-[var(--radius-control)] border border-accent/40 bg-[#EFF6FF] px-4 text-xs font-semibold text-accent"
+              >
+                + Tambah Pos Anak
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={isAdding}
+                onClick={() => void handleStarterChoice('hewan')}
+                className="inline-flex min-h-[44px] items-center rounded-[var(--radius-control)] border border-accent/40 bg-[#EFF6FF] px-4 text-xs font-semibold text-accent"
+              >
+                + Tambah Pos Hewan
+              </button>
+            )}
           </div>
         </section>
       )}
