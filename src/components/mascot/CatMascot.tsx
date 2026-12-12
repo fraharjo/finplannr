@@ -17,6 +17,7 @@ interface CatMascotProps {
   size?: CatMascotSize;
   interactive?: boolean;
   priority?: boolean;
+  onInteract?: () => void;
   className?: string;
 }
 
@@ -33,6 +34,21 @@ const STRETCH_FRAMES = [
   '/mascot/stretch-2.webp',
   '/mascot/stretch-3.webp',
 ] as const;
+
+const SPRITE_DIMENSIONS: Record<string, { width: number; height: number }> = {
+  '/mascot/greeting.webp': { width: 254, height: 369 },
+  '/mascot/lounge.webp': { width: 352, height: 211 },
+  '/mascot/sleep.webp': { width: 308, height: 198 },
+  '/mascot/yawn.webp': { width: 276, height: 343 },
+  '/mascot/walk-1.webp': { width: 204, height: 200 },
+  '/mascot/walk-2.webp': { width: 204, height: 200 },
+  '/mascot/walk-3.webp': { width: 204, height: 200 },
+  '/mascot/walk-4.webp': { width: 204, height: 200 },
+  '/mascot/walk-5.webp': { width: 204, height: 200 },
+  '/mascot/stretch-1.webp': { width: 356, height: 364 },
+  '/mascot/stretch-2.webp': { width: 356, height: 364 },
+  '/mascot/stretch-3.webp': { width: 356, height: 364 },
+};
 
 const STATE_ALT: Record<CatMascotState, string> = {
   greeting: 'Maskot kucing FinPlannr menyapa ramah',
@@ -82,6 +98,7 @@ export function CatMascot({
   size = 'md',
   interactive = false,
   priority = false,
+  onInteract,
   className = '',
 }: CatMascotProps) {
   const [frameIndex, setFrameIndex] = useState(0);
@@ -124,6 +141,7 @@ export function CatMascot({
     src = STRETCH_FRAMES[frameIndex % STRETCH_FRAMES.length];
   }
 
+  const dims = SPRITE_DIMENSIONS[src] ?? { width: 254, height: 323 };
   const bubbleText =
     POKE_LINES[(Math.max(1, pokeCount) - 1) % POKE_LINES.length];
 
@@ -131,6 +149,7 @@ export function CatMascot({
     if (!interactive) return;
     setPokeCount((prev) => prev + 1);
     setShowBubble(true);
+    onInteract?.();
   };
 
   const motionClass =
@@ -138,7 +157,7 @@ export function CatMascot({
       ? 'cat-patrol'
       : pokeCount > 0 && showBubble
         ? 'cat-pop'
-        : 'cat-breathe';
+        : '';
 
   const imgElement = (
     <div
@@ -147,14 +166,16 @@ export function CatMascot({
         'relative inline-flex items-end justify-center',
         SIZE_CLASSES[size],
         motionClass,
-      ].join(' ')}
+      ]
+        .filter(Boolean)
+        .join(' ')}
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src={src}
         alt={STATE_ALT[state]}
-        width={254}
-        height={323}
+        width={dims.width}
+        height={dims.height}
         fetchPriority={priority ? 'high' : undefined}
         className="h-full w-auto object-contain select-none"
         draggable={false}
@@ -175,7 +196,7 @@ export function CatMascot({
         <div
           role="status"
           aria-live="polite"
-          className="mb-1.5 rounded-full border border-accent/20 bg-[#EFF6FF] px-3 py-1 text-xs font-semibold text-accent"
+          className="pointer-events-none absolute -top-2 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-full border border-accent/20 bg-[#EFF6FF] px-3 py-1 text-xs font-semibold text-accent shadow-xs"
         >
           {bubbleText}
         </div>

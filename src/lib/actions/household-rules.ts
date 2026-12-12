@@ -189,6 +189,27 @@ export function sanitizeRedirectPath(nextPath: string | null | undefined): strin
 
 export type WorkspaceMode = 'solo' | 'household' | 'explore';
 
+const ALLOWED_MODES = new Set<WorkspaceMode>(['solo', 'household', 'explore']);
+const ALLOWED_GOALS = new Set([
+  'cashflow',
+  'emergency_fund',
+  'debt',
+  'investments',
+  'check_up',
+]);
+const ALLOWED_CADENCES = new Set([
+  'daily_weekly',
+  'weekly',
+  'monthly',
+  'casual',
+]);
+const ALLOWED_ESTIMATES = new Set([
+  'under_5m',
+  '5m_to_15m',
+  'over_15m',
+  'skipped',
+]);
+
 export interface GuidedOnboardingInput {
   mode: WorkspaceMode;
   name?: string;
@@ -196,6 +217,10 @@ export interface GuidedOnboardingInput {
   trackingCadence?: string | null;
   monthlyEstimateRange?: string | null;
   skipped?: boolean;
+}
+
+export function isValidWorkspaceMode(mode: unknown): mode is WorkspaceMode {
+  return typeof mode === 'string' && ALLOWED_MODES.has(mode as WorkspaceMode);
 }
 
 /**
@@ -218,10 +243,32 @@ export function buildOnboardingMetadata(input: GuidedOnboardingInput): {
   monthlyEstimateRange: string | null;
   skipped: boolean;
 } {
+  const filteredGoals = Array.isArray(input.primaryGoals)
+    ? Array.from(
+        new Set(
+          input.primaryGoals.filter(
+            (g) => typeof g === 'string' && ALLOWED_GOALS.has(g),
+          ),
+        ),
+      )
+    : [];
+
+  const cadence =
+    typeof input.trackingCadence === 'string' &&
+    ALLOWED_CADENCES.has(input.trackingCadence)
+      ? input.trackingCadence
+      : null;
+
+  const estimate =
+    typeof input.monthlyEstimateRange === 'string' &&
+    ALLOWED_ESTIMATES.has(input.monthlyEstimateRange)
+      ? input.monthlyEstimateRange
+      : null;
+
   return {
-    primaryGoals: Array.isArray(input.primaryGoals) ? input.primaryGoals : [],
-    trackingCadence: input.trackingCadence ?? null,
-    monthlyEstimateRange: input.monthlyEstimateRange ?? null,
+    primaryGoals: filteredGoals,
+    trackingCadence: cadence,
+    monthlyEstimateRange: estimate,
     skipped: Boolean(input.skipped),
   };
 }

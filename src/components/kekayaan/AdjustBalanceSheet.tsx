@@ -8,6 +8,8 @@ import { formatRupiah } from '@/lib/format/rupiah';
 
 export interface AdjustBalanceSheetProps {
   wallet: WalletDTO | null;
+  wallets?: WalletDTO[];
+  onSelectWallet?: (wallet: WalletDTO) => void;
   onClose: () => void;
   onAdjusted: (updatedWallet: WalletDTO, delta: number) => void;
   onConflictWallet: (latestWallet: WalletDTO, message: string) => void;
@@ -26,6 +28,8 @@ function formatSignedDelta(delta: number): string {
 
 function AdjustBalanceSheetContent({
   wallet,
+  wallets,
+  onSelectWallet,
   onClose,
   onAdjusted,
   onConflictWallet,
@@ -161,6 +165,35 @@ function AdjustBalanceSheetContent({
         </div>
 
         <form onSubmit={handleSubmit} className="mt-4 space-y-4">
+          {wallets && wallets.length > 1 && onSelectWallet && (
+            <div>
+              <label
+                htmlFor="adjust-wallet-select"
+                className="block text-xs font-medium text-text-secondary"
+              >
+                Pilih Dompet
+              </label>
+              <select
+                id="adjust-wallet-select"
+                value={trackedWallet.id}
+                disabled={isSubmitting}
+                onChange={(e) => {
+                  const next = wallets.find((w) => w.id === e.target.value);
+                  if (next) {
+                    onSelectWallet(next);
+                  }
+                }}
+                className="mt-1 min-h-[44px] w-full rounded-[var(--radius-control)] border border-border bg-surface px-3 text-sm font-semibold text-text-primary"
+              >
+                {wallets.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.name} ({WALLET_TYPE_LABELS[w.type]})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
           <div className="rounded-[var(--radius-control)] border border-border bg-canvas px-3.5 py-3">
             <div className="flex items-center justify-between gap-2 text-xs">
               <span className="text-text-secondary">Saldo tercatat saat ini</span>

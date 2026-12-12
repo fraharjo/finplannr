@@ -164,10 +164,10 @@ export default async function BerandaPage() {
           />
         )}
 
-        {/* Primary Focal Hero: Sisa Cashflow Bulan Ini (F5 negative alert) */}
+        {/* Primary Focal Hero: Sisa Cashflow Bulan Ini (clickable card -> /cashflow) */}
         <section
           aria-label="Ringkasan cashflow bulan ini"
-          className="rounded-[var(--radius-card)] border border-border bg-surface p-4"
+          className="relative rounded-[var(--radius-card)] border border-border bg-surface p-4 transition-colors hover:border-accent/40"
         >
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-text-secondary">
@@ -175,7 +175,7 @@ export default async function BerandaPage() {
             </span>
             <Link
               href="/cashflow"
-              className="inline-flex min-h-[44px] items-center px-1 text-xs font-semibold text-accent hover:underline"
+              className="inline-flex min-h-[44px] items-center px-1 text-xs font-semibold text-accent after:absolute after:inset-0 after:content-[''] hover:underline"
             >
               Atur Cashflow
             </Link>
@@ -286,10 +286,10 @@ export default async function BerandaPage() {
           )}
         </section>
 
-        {/* Kekayaan Bersih */}
+        {/* Kekayaan Bersih (clickable card -> /kekayaan) */}
         <section
           aria-label="Ringkasan kekayaan bersih"
-          className="rounded-[var(--radius-card)] border border-border bg-surface p-4"
+          className="relative rounded-[var(--radius-card)] border border-border bg-surface p-4 transition-colors hover:border-accent/40"
         >
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-text-secondary">
@@ -297,7 +297,7 @@ export default async function BerandaPage() {
             </span>
             <Link
               href="/kekayaan"
-              className="inline-flex min-h-[44px] items-center px-1 text-xs font-semibold text-accent hover:underline"
+              className="inline-flex min-h-[44px] items-center px-1 text-xs font-semibold text-accent after:absolute after:inset-0 after:content-[''] hover:underline"
             >
               Lihat Neraca
             </Link>

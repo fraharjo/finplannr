@@ -463,13 +463,12 @@ describe('Guided onboarding rules and migration 0005', () => {
     );
   });
 
-  it('creates guided household and saves onboarding metadata via RPCs', async () => {
+  it('creates guided household and saves onboarding metadata via atomic RPC', async () => {
     const GUIDE_USER_ID = '11111111-1111-4111-8111-111111111111';
     const GUIDE_HOUSEHOLD_ID = '22222222-2222-4222-8222-222222222222';
     const rpcMock = vi
       .fn()
-      .mockResolvedValueOnce({ data: GUIDE_HOUSEHOLD_ID, error: null })
-      .mockResolvedValueOnce({ data: null, error: null });
+      .mockResolvedValueOnce({ data: GUIDE_HOUSEHOLD_ID, error: null });
 
     createClientMock.mockResolvedValue({
       auth: {
@@ -495,13 +494,9 @@ describe('Guided onboarding rules and migration 0005', () => {
     });
 
     expect(res).toEqual({ ok: true, householdId: GUIDE_HOUSEHOLD_ID });
-    expect(rpcMock).toHaveBeenNthCalledWith(1, 'create_household_with_owner', {
+    expect(rpcMock).toHaveBeenCalledTimes(1);
+    expect(rpcMock).toHaveBeenCalledWith('create_household_with_onboarding', {
       p_name: 'Keuangan Pribadi',
-      p_display_name: 'Fadli',
-      p_avatar_url: null,
-    });
-    expect(rpcMock).toHaveBeenNthCalledWith(2, 'save_household_onboarding', {
-      p_household_id: GUIDE_HOUSEHOLD_ID,
       p_mode: 'solo',
       p_onboarding_meta: {
         primaryGoals: ['cashflow', 'emergency_fund'],
@@ -509,6 +504,8 @@ describe('Guided onboarding rules and migration 0005', () => {
         monthlyEstimateRange: '5m_to_15m',
         skipped: false,
       },
+      p_display_name: 'Fadli',
+      p_avatar_url: null,
     });
   });
 

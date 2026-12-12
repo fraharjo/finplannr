@@ -146,7 +146,12 @@ export function GuidedOnboardingFlow({ userLabel }: GuidedOnboardingFlowProps) {
       </div>
 
       <div className="flex justify-center overflow-hidden rounded-[var(--radius-control)] border border-border/70 bg-canvas py-3">
-        <CatMascot state={mascotState} size="md" interactive />
+        <CatMascot
+          state={mascotState}
+          size="md"
+          interactive
+          onInteract={markInteracted}
+        />
       </div>
 
       {step === 1 && (
@@ -215,7 +220,7 @@ export function GuidedOnboardingFlow({ userLabel }: GuidedOnboardingFlowProps) {
                   htmlFor="custom-workspace-name"
                   className="block text-xs font-medium text-text-secondary"
                 >
-                  Atau ketik nama ruang kerja sendiri
+                  Atau ketik nama ruang kerja sendiri (min. 2 karakter)
                 </label>
                 <div className="flex gap-2">
                   <input
@@ -234,6 +239,11 @@ export function GuidedOnboardingFlow({ userLabel }: GuidedOnboardingFlowProps) {
                     type="button"
                     onClick={() => {
                       markInteracted();
+                      const trimmed = customName.trim();
+                      if (trimmed.length === 1) {
+                        setError('Nama ruang kerja minimal 2 karakter atau kosongkan untuk pakai nama bawaan.');
+                        return;
+                      }
                       setAskHouseholdName(false);
                       setStep(2);
                     }}
@@ -242,6 +252,21 @@ export function GuidedOnboardingFlow({ userLabel }: GuidedOnboardingFlowProps) {
                     Lanjut
                   </button>
                 </div>
+                {error && (
+                  <p role="alert" className="text-xs font-medium text-[#991B1B]">
+                    {error}
+                  </p>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    markInteracted();
+                    setAskHouseholdName(false);
+                  }}
+                  className="min-h-[44px] rounded-[var(--radius-control)] border border-border bg-surface px-4 text-xs font-semibold text-text-secondary"
+                >
+                  Kembali
+                </button>
               </div>
             </div>
           )}
@@ -400,8 +425,20 @@ export function GuidedOnboardingFlow({ userLabel }: GuidedOnboardingFlowProps) {
                 <dt className="text-text-secondary">Fokus utama</dt>
                 <dd className="text-right font-semibold text-text-primary">
                   {primaryGoals.length > 0
-                    ? `${primaryGoals.length} fokus dipilih`
+                    ? primaryGoals
+                        .map(
+                          (g) =>
+                            GOAL_OPTIONS.find((opt) => opt.id === g)?.label ?? g,
+                        )
+                        .join(', ')
                     : 'Umum'}
+                </dd>
+              </div>
+              <div className="flex justify-between gap-2">
+                <dt className="text-text-secondary">Ritme catat</dt>
+                <dd className="text-right font-semibold text-text-primary">
+                  {CADENCE_OPTIONS.find((opt) => opt.id === trackingCadence)
+                    ?.label ?? 'Belum dipilih'}
                 </dd>
               </div>
             </dl>

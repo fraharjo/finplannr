@@ -21,6 +21,7 @@ import {
 import {
   formatIndonesianMonthYear,
   getIndonesianMonthName,
+  getJakartaYearMonth,
   type CashflowCategoryDTO,
   type CashflowEntryDTO,
   type CashflowPeriod,
@@ -677,19 +678,38 @@ export function CashflowView({
       return null;
     }
     const daysInMonth = new Date(year, month, 0).getDate();
-    const now = new Date();
-    const isCurrent = now.getFullYear() === year && now.getMonth() + 1 === month;
-    const elapsedDays = isCurrent ? now.getDate() : daysInMonth;
-    const spendPct = Math.min(
-      100,
-      Math.round((actualMonthlyExpenseTotal / summary.plannedMonthlyExpense) * 100),
+    const jakartaToday = getJakartaYearMonth();
+    const isCurrentMonth =
+      jakartaToday.year === year && jakartaToday.month === month;
+    const isFutureMonth =
+      year > jakartaToday.year ||
+      (year === jakartaToday.year && month > jakartaToday.month);
+
+    let elapsedDays = daysInMonth;
+    if (isFutureMonth) {
+      elapsedDays = 0;
+    } else if (isCurrentMonth) {
+      const jakartaDay = Number.parseInt(
+        new Intl.DateTimeFormat('en-US', {
+          timeZone: 'Asia/Jakarta',
+          day: 'numeric',
+        }).format(new Date()),
+        10,
+      );
+      elapsedDays = Number.isFinite(jakartaDay)
+        ? Math.min(daysInMonth, Math.max(1, jakartaDay))
+        : 1;
+    }
+
+    const spendPct = Math.round(
+      (actualMonthlyExpenseTotal / summary.plannedMonthlyExpense) * 100,
     );
     const timePct = Math.round((elapsedDays / daysInMonth) * 100);
     return {
       spendPct,
-      timePct,
+      barWidthPct: Math.min(100, Math.max(0, spendPct)),
       daysRemaining: Math.max(0, daysInMonth - elapsedDays),
-      isOverPace: spendPct > timePct + 10,
+      isOverPace: spendPct > 100 || spendPct > timePct + 10,
     };
   }, [activePeriod, actualMonthlyExpenseTotal, month, summary.plannedMonthlyExpense, year]);
 
@@ -732,13 +752,13 @@ export function CashflowView({
     >
       <div className="space-y-4">
         {fromCheckUp && (
-          <div className="flex items-center justify-between gap-3 rounded-[var(--radius-card)] border border-accent/30 bg-[#EFF6FF] px-3.5 py-2.5 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-card)] border border-accent/30 bg-[#EFF6FF] px-3.5 py-2.5 text-xs">
             <span className="font-semibold text-accent">
               Sedang memperbaiki rasio Check Up
             </span>
             <Link
               href={`/check-up?year=${year}&month=${month}`}
-              className="inline-flex min-h-[44px] shrink-0 items-center font-bold text-accent underline underline-offset-2"
+              className="inline-flex min-h-[44px] items-center font-bold text-accent underline underline-offset-2"
             >
               Lihat perubahan skor Check Up kamu
             </Link>
@@ -1045,7 +1065,7 @@ export function CashflowView({
                     'h-full rounded-full transition-all',
                     spendingPace.isOverPace ? 'bg-status-warn' : 'bg-accent',
                   ].join(' ')}
-                  style={{ width: `${spendingPace.spendPct}%` }}
+                  style={{ width: `${spendingPace.barWidthPct}%` }}
                 />
               </div>
               <p className="mt-1 text-[11px] text-text-secondary tabular-nums">

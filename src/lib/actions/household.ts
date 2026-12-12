@@ -10,6 +10,7 @@ import {
   buildOnboardingMetadata,
   checkCanLeaveOrDelete,
   isValidUuid,
+  isValidWorkspaceMode,
   resolveGuidedWorkspaceName,
   sanitizeRedirectPath,
   validateInviteTokenFormat,
@@ -151,6 +152,13 @@ export async function createHouseholdAction(input: {
 export async function createGuidedHouseholdAction(
   input: GuidedOnboardingInput,
 ): Promise<HouseholdActionResult> {
+  if (!isValidWorkspaceMode(input.mode)) {
+    return {
+      ok: false,
+      error: 'Mode ruang kerja tidak valid.',
+    };
+  }
+
   const resolvedName = resolveGuidedWorkspaceName(input.mode, input.name);
   if (resolvedName.length > 60) {
     return {
@@ -169,18 +177,15 @@ export async function createGuidedHouseholdAction(
     return { ok: false, error: 'Sesi Anda telah berakhir. Silakan masuk kembali.' };
   }
 
-  const displayName =
-    (user.user_metadata?.full_name as string | undefined) ??
-    (user.user_metadata?.name as string | undefined) ??
-    user.email ??
-    'Pengguna';
-  const avatarUrl =
-    (user.user_metadata?.avatar_url as string | undefined) ?? null;
+  const meta = buildOnboardingMetadata(input);
+  const { displayName, avatarUrl } = extractUserProfile(user);
 
   const { data: householdId, error } = await supabase.rpc(
-    'create_household_with_owner',
+    'create_household_with_onboarding',
     {
       p_name: resolvedName,
+      p_mode: input.mode,
+      p_onboarding_meta: meta,
       p_display_name: displayName,
       p_avatar_url: avatarUrl,
     },
@@ -189,19 +194,10 @@ export async function createGuidedHouseholdAction(
   if (error || !householdId) {
     return {
       ok: false,
-      error: error ? mapSupabaseRpcError(error.message) : 'Gagal membuat ruang kerja.',
+      error: error
+        ? mapSupabaseRpcError(error.message)
+        : 'Gagal membuat ruang kerja.',
     };
-  }
-
-  const meta = buildOnboardingMetadata(input);
-  const { error: metaError } = await supabase.rpc('save_household_onboarding', {
-    p_household_id: householdId as string,
-    p_mode: input.mode,
-    p_onboarding_meta: meta,
-  });
-
-  if (metaError) {
-    console.warn('[createGuidedHouseholdAction] save_household_onboarding:', metaError.message);
   }
 
   revalidatePath('/');

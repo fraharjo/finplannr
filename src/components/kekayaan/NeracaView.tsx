@@ -665,13 +665,13 @@ export function NeracaView({
         )}
 
         {fromCheckUp && (
-          <div className="flex items-center justify-between gap-3 rounded-[var(--radius-card)] border border-accent/30 bg-[#EFF6FF] px-3.5 py-2.5 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-card)] border border-accent/30 bg-[#EFF6FF] px-3.5 py-2.5 text-xs">
             <span className="font-semibold text-accent">
               Sedang melengkapi data Check Up
             </span>
             <Link
               href={`/check-up?year=${year}&month=${month}`}
-              className="inline-flex min-h-[44px] shrink-0 items-center font-bold text-accent underline underline-offset-2"
+              className="inline-flex min-h-[44px] items-center font-bold text-accent underline underline-offset-2"
             >
               Lihat perubahan skor Check Up kamu
             </Link>
@@ -1061,6 +1061,8 @@ export function NeracaView({
       {/* Adjust Balance Sheet */}
       <AdjustBalanceSheet
         wallet={adjustingWallet}
+        wallets={wallets}
+        onSelectWallet={(next) => setAdjustingWallet(next)}
         onClose={() => setAdjustingWallet(null)}
         onAdjusted={handleWalletAdjusted}
         onConflictWallet={handleWalletConflict}
