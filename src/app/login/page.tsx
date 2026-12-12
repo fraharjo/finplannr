@@ -3,6 +3,7 @@ import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { InAppBrowserBanner } from '@/components/InAppBrowserBanner';
 import { GoogleSignInButton } from '@/components/auth/GoogleSignInButton';
+import { CatMascot } from '@/components/mascot/CatMascot';
 import { sanitizeRedirectPath } from '@/lib/actions/household-rules';
 import { createClient } from '@/lib/supabase/server';
 
@@ -83,30 +84,36 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
         <InAppBrowserBanner initialUserAgent={initialUserAgent} />
 
         <section className="rounded-[var(--radius-card)] border border-border bg-surface p-6">
-          <div className="flex items-center gap-3">
-            <div
-              aria-hidden="true"
-              className="flex h-10 w-10 items-center justify-center rounded-[var(--radius-control)] bg-accent text-sm font-bold tracking-tight text-white"
-            >
-              FP
-            </div>
-            <div>
-              <p className="text-base font-bold tracking-tight text-text-primary">
-                FinPlannr
-              </p>
-              <p className="text-xs text-text-secondary">
-                Perencana Keuangan Keluarga
-              </p>
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div
+                aria-hidden="true"
+                className="flex h-10 w-10 items-center justify-center rounded-[var(--radius-control)] bg-accent text-sm font-bold tracking-tight text-white"
+              >
+                FP
+              </div>
+              <div>
+                <p className="text-base font-bold tracking-tight text-text-primary">
+                  FinPlannr
+                </p>
+                <p className="text-xs text-text-secondary">
+                  Asisten Keuangan Pribadi &amp; Keluarga
+                </p>
+              </div>
             </div>
           </div>
 
-          <h1 className="mt-6 text-xl font-bold tracking-[-0.015em] text-text-primary">
-            Masuk untuk mengelola keuangan rumah tangga
+          <div className="mt-4 flex justify-center rounded-[var(--radius-control)] border border-border/70 bg-canvas py-3">
+            <CatMascot state="greeting" size="md" interactive priority />
+          </div>
+
+          <h1 className="mt-5 text-xl font-bold tracking-[-0.015em] text-text-primary">
+            Masuk untuk mulai atur keuangan lo
           </h1>
 
           <p className="mt-2 text-sm leading-relaxed text-text-secondary">
-            Catat cashflow bulanan dan tahunan, pantau saldo dompet, serta lihat
-            Financial Check Up keluarga bersama pasangan dari perangkat masing-masing.
+            Bisa buat catat keuangan pribadi dulu atau langsung bareng pasangan.
+            Lacak cashflow, saldo dompet, sampai skor kesehatan finansial dalam satu tempat.
           </p>
 
           {notice && (
