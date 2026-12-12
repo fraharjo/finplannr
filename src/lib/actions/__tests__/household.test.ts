@@ -520,4 +520,16 @@ describe('Guided onboarding rules and migration 0005', () => {
     expect(sql).toContain('add column if not exists onboarding_meta jsonb');
     expect(sql).toContain('save_household_onboarding');
   });
+
+  it('defines solo entry label normalization in 0006_solo_seed_entries.sql', () => {
+    const sqlPath = path.resolve(
+      import.meta.dirname,
+      '../../../../supabase/migrations/0006_solo_seed_entries.sql',
+    );
+    const sql = readFileSync(sqlPath, 'utf8');
+
+    expect(sql).toContain('apply_solo_entry_labels');
+    expect(sql).toContain('Gaji Utama');
+    expect(sql).toContain('Makan & Minum');
+  });
 });
