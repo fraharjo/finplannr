@@ -1,6 +1,11 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+} from 'react';
 
 export type CatMascotState =
   | 'greeting'
@@ -16,6 +21,7 @@ interface CatMascotProps {
   state: CatMascotState;
   size?: CatMascotSize;
   interactive?: boolean;
+  floating?: boolean;
   priority?: boolean;
   onInteract?: () => void;
   className?: string;
@@ -97,6 +103,7 @@ export function CatMascot({
   state,
   size = 'md',
   interactive = false,
+  floating = false,
   priority = false,
   onInteract,
   className = '',
@@ -104,6 +111,24 @@ export function CatMascot({
   const [frameIndex, setFrameIndex] = useState(0);
   const [pokeCount, setPokeCount] = useState(0);
   const [showBubble, setShowBubble] = useState(false);
+  const [offset, setOffset] = useState({ x: 0, y: 0 });
+  const [isDragging, setIsDragging] = useState(false);
+  const [bubbleAlign, setBubbleAlign] = useState<'left' | 'right'>('right');
+
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const suppressNextClickRef = useRef(false);
+  const dragRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    originX: number;
+    originY: number;
+    minX: number;
+    maxX: number;
+    minY: number;
+    maxY: number;
+    hasDragged: boolean;
+  } | null>(null);
 
   useEffect(() => {
     if (state !== 'walking' && state !== 'stretching') {
@@ -147,9 +172,78 @@ export function CatMascot({
 
   const handlePoke = () => {
     if (!interactive) return;
+    if (suppressNextClickRef.current) {
+      suppressNextClickRef.current = false;
+      return;
+    }
     setPokeCount((prev) => prev + 1);
     setShowBubble(true);
     onInteract?.();
+  };
+
+  const handlePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!floating) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+    const el = containerRef.current;
+    if (!el) return;
+
+    const rect = el.getBoundingClientRect();
+    const vw = typeof window !== 'undefined' ? window.innerWidth : 390;
+    const vh = typeof window !== 'undefined' ? window.innerHeight : 844;
+    const margin = 8;
+
+    const baseLeft = rect.left - offset.x;
+    const baseTop = rect.top - offset.y;
+
+    dragRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      originX: offset.x,
+      originY: offset.y,
+      minX: margin - baseLeft,
+      maxX: Math.max(margin - baseLeft, vw - rect.width - margin - baseLeft),
+      minY: margin - baseTop,
+      maxY: Math.max(margin - baseTop, vh - rect.height - margin - baseTop),
+      hasDragged: false,
+    };
+
+    el.setPointerCapture?.(e.pointerId);
+    setIsDragging(true);
+  };
+
+  const handlePointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+
+    const dx = e.clientX - drag.startX;
+    const dy = e.clientY - drag.startY;
+    if (!drag.hasDragged && Math.hypot(dx, dy) > 6) {
+      drag.hasDragged = true;
+    }
+
+    if (!drag.hasDragged) return;
+
+    const nextX = Math.min(drag.maxX, Math.max(drag.minX, drag.originX + dx));
+    const nextY = Math.min(drag.maxY, Math.max(drag.minY, drag.originY + dy));
+    setOffset({ x: nextX, y: nextY });
+
+    const vw = typeof window !== 'undefined' ? window.innerWidth : 390;
+    setBubbleAlign(e.clientX < vw / 2 ? 'left' : 'right');
+  };
+
+  const endDrag = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+
+    if (drag.hasDragged) {
+      suppressNextClickRef.current = true;
+    }
+
+    containerRef.current?.releasePointerCapture?.(e.pointerId);
+    dragRef.current = null;
+    setIsDragging(false);
   };
 
   const motionClass =
@@ -166,6 +260,11 @@ export function CatMascot({
         'relative inline-flex items-end justify-center',
         SIZE_CLASSES[size],
         motionClass,
+        floating
+          ? isDragging
+            ? 'scale-105 drop-shadow-[0_16px_24px_rgba(15,23,42,0.24)] transition-transform duration-150'
+            : 'drop-shadow-[0_10px_18px_rgba(15,23,42,0.16)] transition-transform duration-150'
+          : '',
       ]
         .filter(Boolean)
         .join(' ')}
@@ -183,10 +282,32 @@ export function CatMascot({
     </div>
   );
 
+  const bubblePositionClass = floating
+    ? bubbleAlign === 'left'
+      ? 'left-0 -top-9'
+      : 'right-0 -top-9'
+    : '-top-2 left-1/2 -translate-x-1/2';
+
   return (
     <div
+      ref={containerRef}
+      data-mascot-floating={floating ? 'true' : undefined}
+      onPointerDown={floating ? handlePointerDown : undefined}
+      onPointerMove={floating ? handlePointerMove : undefined}
+      onPointerUp={floating ? endDrag : undefined}
+      onPointerCancel={floating ? endDrag : undefined}
+      style={
+        floating
+          ? {
+              transform: `translate3d(${offset.x}px, ${offset.y}px, 0)`,
+              bottom: 'max(1.25rem, env(safe-area-inset-bottom))',
+            }
+          : undefined
+      }
       className={[
-        'relative flex flex-col items-center justify-end',
+        floating
+          ? 'fixed right-6 z-40 flex flex-col items-center justify-end touch-none select-none cursor-grab active:cursor-grabbing'
+          : 'relative flex flex-col items-center justify-end',
         className,
       ]
         .filter(Boolean)
@@ -196,7 +317,10 @@ export function CatMascot({
         <div
           role="status"
           aria-live="polite"
-          className="pointer-events-none absolute -top-2 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-full border border-accent/20 bg-[#EFF6FF] px-3 py-1 text-xs font-semibold text-accent shadow-xs"
+          className={[
+            'pointer-events-none absolute z-10 whitespace-nowrap rounded-full border border-accent/20 bg-[#EFF6FF] px-3 py-1 text-xs font-semibold text-accent shadow-sm',
+            bubblePositionClass,
+          ].join(' ')}
         >
           {bubbleText}
         </div>
@@ -206,8 +330,10 @@ export function CatMascot({
         <button
           type="button"
           onClick={handlePoke}
-          aria-label="Sapa maskot FinPlannr"
-          className="inline-flex min-h-[44px] min-w-[44px] items-end justify-center rounded-[var(--radius-card)] p-1 transition-transform active:scale-95"
+          aria-label={
+            floating ? 'Sapa atau geser maskot FinPlannr' : 'Sapa maskot FinPlannr'
+          }
+          className="inline-flex min-h-[44px] min-w-[44px] items-end justify-center rounded-full p-1 transition-transform active:scale-95"
         >
           {imgElement}
         </button>

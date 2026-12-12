@@ -40,4 +40,40 @@ describe('CatMascot', () => {
     const { container } = render(<CatMascot state="walking" />);
     expect(container.querySelector('[data-mascot-state="walking"]')).toBeTruthy();
   });
+
+  it('supports floating bottom placement and hold-to-drag without triggering poke bubble', () => {
+    const { container } = render(
+      <CatMascot state="greeting" interactive floating />,
+    );
+    const wrapper = container.querySelector(
+      '[data-mascot-floating="true"]',
+    ) as HTMLElement;
+    expect(wrapper).toBeTruthy();
+    expect(wrapper.className).toContain('fixed');
+
+    fireEvent.pointerDown(wrapper, {
+      pointerId: 1,
+      pointerType: 'touch',
+      clientX: 300,
+      clientY: 700,
+    });
+    fireEvent.pointerMove(wrapper, {
+      pointerId: 1,
+      pointerType: 'touch',
+      clientX: 220,
+      clientY: 620,
+    });
+    fireEvent.pointerUp(wrapper, {
+      pointerId: 1,
+      pointerType: 'touch',
+      clientX: 220,
+      clientY: 620,
+    });
+    fireEvent.click(
+      screen.getByRole('button', { name: /sapa atau geser maskot finplannr/i }),
+    );
+
+    expect(wrapper.style.transform).not.toBe('translate3d(0px, 0px, 0)');
+    expect(screen.queryByRole('status')).toBeNull();
+  });
 });

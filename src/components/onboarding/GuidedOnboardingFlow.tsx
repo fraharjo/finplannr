@@ -145,15 +145,6 @@ export function GuidedOnboardingFlow({ userLabel }: GuidedOnboardingFlowProps) {
         </button>
       </div>
 
-      <div className="flex justify-center overflow-hidden rounded-[var(--radius-control)] border border-border/70 bg-canvas py-3">
-        <CatMascot
-          state={mascotState}
-          size="md"
-          interactive
-          onInteract={markInteracted}
-        />
-      </div>
-
       {step === 1 && (
         <div className="space-y-3">
           <div className="rounded-[var(--radius-control)] border border-border bg-canvas px-4 py-3 text-sm leading-relaxed text-text-primary">
@@ -509,6 +500,14 @@ export function GuidedOnboardingFlow({ userLabel }: GuidedOnboardingFlowProps) {
           </div>
         </div>
       )}
+
+      <CatMascot
+        state={mascotState}
+        size="md"
+        interactive
+        floating
+        onInteract={markInteracted}
+      />
     </div>
   );
 }

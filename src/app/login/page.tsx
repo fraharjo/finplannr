@@ -103,11 +103,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
             </div>
           </div>
 
-          <div className="mt-4 flex justify-center rounded-[var(--radius-control)] border border-border/70 bg-canvas py-3">
-            <CatMascot state="greeting" size="md" interactive priority />
-          </div>
-
-          <h1 className="mt-5 text-xl font-bold tracking-[-0.015em] text-text-primary">
+          <h1 className="mt-6 text-xl font-bold tracking-[-0.015em] text-text-primary">
             Masuk untuk mulai atur keuangan lo
           </h1>
 
@@ -142,6 +138,8 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
           </div>
         </section>
       </main>
+
+      <CatMascot state="greeting" size="md" interactive floating priority />
     </div>
   );
 }
