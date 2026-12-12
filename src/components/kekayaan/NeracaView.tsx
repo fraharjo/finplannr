@@ -11,7 +11,6 @@ import {
   useTransition,
 } from 'react';
 import { AppShell } from '@/components/AppShell';
-import { RupiahInput } from '@/components/RupiahInput';
 import {
   restoreEntry,
   softDeleteEntry,
@@ -22,7 +21,8 @@ import {
   getJakartaYearMonth,
   type CashflowEntryDTO,
 } from '@/lib/actions/entries-rules';
-import { WALLET_TYPE_LABELS, type WalletDTO } from '@/lib/actions/wallets-rules';
+import type { WalletDTO } from '@/lib/actions/wallets-rules';
+import type { PosTemplateItem } from '@/lib/finance/cashflow-suggestions';
 import type {
   NeracaCategoryDTO,
   NetWorthTrendPoint,
@@ -31,6 +31,7 @@ import { formatRupiah } from '@/lib/format/rupiah';
 import { AddNeracaEntrySheet } from './AddNeracaEntrySheet';
 import { AddWalletSheet } from './AddWalletSheet';
 import { AdjustBalanceSheet } from './AdjustBalanceSheet';
+import { NeracaCategoryDetail } from './NeracaCategoryDetail';
 
 export interface NeracaViewProps {
   householdName: string;
@@ -78,6 +79,9 @@ export function NeracaView({
   const router = useRouter();
   const [isNavigating, startTransition] = useTransition();
   const [privacyMasked, setPrivacyMasked] = useState(false);
+  const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(
+    null,
+  );
 
   const [categories] = useState<NeracaCategoryDTO[]>(initialCategories);
   const [entries, setEntries] = useState<CashflowEntryDTO[]>(initialEntries);
@@ -95,23 +99,6 @@ export function NeracaView({
   const [conflictBanner, setConflictBanner] = useState<string | null>(null);
   const [actionErrorBanner, setActionErrorBanner] = useState<string | null>(null);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
-
-  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>(
-    () => {
-      const initial: Record<string, boolean> = {};
-      const catWithValues = new Set(
-        initialEntries
-          .filter((e) => !e.isDeleted && e.amount > 0)
-          .map((e) => e.categoryId),
-      );
-      for (const cat of initialCategories) {
-        if (cat.groupKey === 'asset_liquid' || catWithValues.has(cat.id)) {
-          initial[cat.id] = true;
-        }
-      }
-      return initial;
-    },
-  );
 
   // Sheets & dialogs
   const [adjustingWallet, setAdjustingWallet] = useState<WalletDTO | null>(null);
@@ -194,8 +181,7 @@ export function NeracaView({
     setEntries(next);
   }, []);
 
-  const persistEntryAmount = useCallback(
-    async (entryId: string, targetAmount: number) => {
+  const persistEntryAmount = async (entryId: string, targetAmount: number) => {
       if (deletingIdsRef.current.has(entryId)) {
         return;
       }
@@ -316,9 +302,7 @@ export function NeracaView({
           }
         }
       }
-    },
-    [findEntryById, replaceEntryInState],
-  );
+    };
 
   function handleAmountChange(entryId: string, nextAmount: number) {
     setDraftAmounts((prev) => ({ ...prev, [entryId]: nextAmount }));
@@ -378,20 +362,9 @@ export function NeracaView({
     navigateToMonth(nextYear, nextMonth);
   }
 
-  function toggleGroup(categoryId: string) {
-    setExpandedGroups((prev) => ({
-      ...prev,
-      [categoryId]: !prev[categoryId],
-    }));
-  }
-
   function handleWalletAdded(wallet: WalletDTO) {
     setWallets((prev) => [...prev, wallet]);
     setStatusNotice(`Dompet "${wallet.name}" ditambahkan.`);
-    const liquidCat = categories.find((c) => c.groupKey === 'asset_liquid');
-    if (liquidCat) {
-      setExpandedGroups((prev) => ({ ...prev, [liquidCat.id]: true }));
-    }
   }
 
   function handleWalletAdjusted(updatedWallet: WalletDTO, delta: number) {
@@ -418,10 +391,75 @@ export function NeracaView({
 
   function handleEntryAdded(entry: CashflowEntryDTO) {
     setDraftAmounts((prev) => ({ ...prev, [entry.id]: entry.amount }));
-    setExpandedGroups((prev) => ({ ...prev, [entry.categoryId]: true }));
     const next = [...entriesRef.current, entry];
     entriesRef.current = next;
     setEntries(next);
+  }
+
+  const selectedCategory = useMemo(
+    () =>
+      selectedCategoryId
+        ? (categories.find((c) => c.id === selectedCategoryId) ?? null)
+        : null,
+    [categories, selectedCategoryId],
+  );
+
+  function getClassificationLabel(cat: NeracaCategoryDTO): string {
+    const isDebtGroup =
+      cat.resumeBucket === 'debt_short' || cat.resumeBucket === 'debt_long';
+    if (isDebtGroup) return 'Kewajiban';
+    if (cat.groupKey === 'asset_liquid') return 'Aset · Likuid / Setara Kas';
+    if (cat.resumeBucket === 'asset_invest') return 'Aset · Investasi';
+    return 'Aset · Tetap / Tidak Lancar';
+  }
+
+  async function handleAddPosInCategory(
+    category: NeracaCategoryDTO,
+    item: PosTemplateItem,
+  ): Promise<CashflowEntryDTO | null> {
+    const result = await upsertEntryWithVersion({
+      categoryId: category.id,
+      snapshotId,
+      year,
+      month,
+      name: item.name,
+      amount: 0,
+      isMortgage: Boolean(item.isMortgage),
+    });
+
+    if (!result.ok || !result.entry) {
+      return null;
+    }
+
+    const created = result.entry;
+    setEntries((prev) => {
+      const next = [...prev, created];
+      entriesRef.current = next;
+      return next;
+    });
+    return created;
+  }
+
+  async function handleDirectSoftDelete(entry: CashflowEntryDTO) {
+    deletingIdsRef.current.add(entry.id);
+    try {
+      const result = await softDeleteEntry({
+        id: entry.id,
+        expectedVersion: entry.version,
+      });
+      if (!result.ok || !result.entry) {
+        setActionErrorBanner(result.error ?? 'Gagal menghapus pos.');
+        return;
+      }
+      replaceEntryInState(result.entry);
+      setUndoEntry(result.entry);
+      if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+      undoTimerRef.current = setTimeout(() => setUndoEntry(null), 6000);
+    } catch {
+      setActionErrorBanner('Gagal menghapus pos. Periksa koneksi.');
+    } finally {
+      deletingIdsRef.current.delete(entry.id);
+    }
   }
 
   async function handleConfirmDelete() {
@@ -509,7 +547,6 @@ export function NeracaView({
         const next = [...entriesRef.current, restored];
         entriesRef.current = next;
         setEntries(next);
-        setExpandedGroups((prev) => ({ ...prev, [restored.categoryId]: true }));
         setUndoEntry(null);
       } else {
         setActionErrorBanner(result.error ?? 'Gagal memulihkan pos.');
@@ -598,6 +635,35 @@ export function NeracaView({
       }
     >
       <div className="space-y-4">
+        {selectedCategory ? (
+          <NeracaCategoryDetail
+            category={selectedCategory}
+            classificationLabel={getClassificationLabel(selectedCategory)}
+            periodLabel={formatIndonesianMonthYear(year, month)}
+            isActiveMonth={isActiveMonth}
+            entries={(entriesByCategory.get(selectedCategory.id) ?? []).map(
+              (entry) => ({
+                ...entry,
+                amount: draftAmounts[entry.id] ?? entry.amount,
+              }),
+            )}
+            wallets={wallets}
+            rowStates={rowStates}
+            privacyMasked={privacyMasked}
+            onTogglePrivacy={() => setPrivacyMasked((prev) => !prev)}
+            onBack={() => setSelectedCategoryId(null)}
+            onChangeAmount={handleAmountChange}
+            onBlurAmount={handleAmountBlur}
+            onRetrySave={(entryId, amount) =>
+              void persistEntryAmount(entryId, amount)
+            }
+            onAddPos={(item) => handleAddPosInCategory(selectedCategory, item)}
+            onDeletePos={handleDirectSoftDelete}
+            onOpenAddWallet={() => setIsAddWalletOpen(true)}
+            onSelectAdjustWallet={(w) => setAdjustingWallet(w)}
+          />
+        ) : (
+          <>
         {/* Month Period Switcher */}
         <section
           aria-label="Periode neraca"
@@ -901,13 +967,14 @@ export function NeracaView({
         ) : (
           <div className="space-y-3">
             {categories.map((cat) => {
-              const isExpanded = Boolean(expandedGroups[cat.id]);
               const catEntries = entriesByCategory.get(cat.id) ?? [];
               const catTotal = categoryTotals.get(cat.id) ?? 0;
               const isLiquidGroup = cat.groupKey === 'asset_liquid';
-              const isDebtGroup =
-                cat.resumeBucket === 'debt_short' ||
-                cat.resumeBucket === 'debt_long';
+              const filledCount = catEntries.filter(
+                (item) => (draftAmounts[item.id] ?? item.amount) > 0,
+              ).length;
+              const activeWalletCount =
+                isLiquidGroup && isActiveMonth ? wallets.length : 0;
 
               return (
                 <section
@@ -917,239 +984,42 @@ export function NeracaView({
                 >
                   <button
                     type="button"
-                    aria-expanded={isExpanded}
-                    onClick={() => toggleGroup(cat.id)}
-                    className="flex min-h-[56px] w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-canvas"
+                    onClick={() => setSelectedCategoryId(cat.id)}
+                    className="flex min-h-[60px] w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-canvas"
                   >
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
-                        <h2 className="truncate text-base font-semibold text-text-primary">
+                        <h2 className="truncate text-sm font-semibold text-text-primary">
                           {cat.groupLabel}
                         </h2>
                         <span className="shrink-0 text-xs font-medium text-text-secondary">
-                          ({isLiquidGroup ? catEntries.length + wallets.length : catEntries.length})
+                          ({filledCount + activeWalletCount > 0
+                            ? `${filledCount + activeWalletCount} terisi`
+                            : `${catEntries.length + activeWalletCount} pos`})
                         </span>
                       </div>
                       <p className="mt-0.5 text-xs text-text-secondary">
-                        {isDebtGroup
-                          ? 'Kewajiban'
-                          : isLiquidGroup
-                            ? 'Aset · Likuid / Setara Kas'
-                            : cat.resumeBucket === 'asset_invest'
-                              ? 'Aset · Investasi'
-                              : 'Aset · Tetap / Tidak Lancar'}
+                        {getClassificationLabel(cat)}
                       </p>
                     </div>
 
-                    <div className="flex shrink-0 items-center gap-2.5">
+                    <div className="flex shrink-0 items-center gap-2">
                       <span className="text-sm font-bold text-text-primary tabular-nums">
-                        Rp {formatRupiah(catTotal)}
+                        {privacyMasked
+                          ? 'Rp •••••'
+                          : `Rp ${formatRupiah(catTotal)}`}
                       </span>
-                      <svg
-                        aria-hidden="true"
-                        viewBox="0 0 20 20"
-                        fill="none"
-                        className={[
-                          'h-4 w-4 text-text-secondary transition-transform',
-                          isExpanded ? 'rotate-180' : '',
-                        ].join(' ')}
-                        stroke="currentColor"
-                        strokeWidth={1.75}
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      >
-                        <path d="M5 7.5 10 12.5 15 7.5" />
-                      </svg>
+                      <span aria-hidden="true" className="text-text-secondary">
+                        ›
+                      </span>
                     </div>
                   </button>
-
-                  {isExpanded && (
-                    <div className="border-t border-border bg-canvas/50 px-4 py-3 space-y-3">
-                      {/* Live Wallets block inside Aset Lancar */}
-                      {isLiquidGroup && (
-                        <div className="rounded-[var(--radius-control)] border border-border bg-surface p-3 space-y-2.5">
-                          <div className="flex items-center justify-between gap-2">
-                            <div className="min-w-0">
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <h3 className="text-sm font-semibold text-text-primary">
-                                  Dompet (aset lancar)
-                                </h3>
-                                {isActiveMonth && (
-                                  <span className="rounded-full bg-[#ECFDF5] px-2 py-0.5 text-[11px] font-semibold text-[#065F46]">
-                                    Sinkron langsung
-                                  </span>
-                                )}
-                              </div>
-                              <p className="mt-0.5 text-xs text-text-secondary">
-                                Total saldo dompet:{' '}
-                                <span className="font-semibold text-text-primary tabular-nums">
-                                  {formatSignedRupiah(walletsTotal)}
-                                </span>
-                              </p>
-                            </div>
-
-                            <button
-                              type="button"
-                              onClick={() => setIsAddWalletOpen(true)}
-                              className="inline-flex min-h-[44px] shrink-0 items-center rounded-[var(--radius-control)] border border-border bg-canvas px-3 text-xs font-semibold text-accent transition-colors hover:border-accent/40 hover:bg-surface"
-                            >
-                              + Tambah dompet
-                            </button>
-                          </div>
-
-                          {wallets.length === 0 ? (
-                            <div className="rounded-[var(--radius-control)] border border-dashed border-border bg-canvas px-3 py-3 text-xs text-text-secondary">
-                              Belum ada dompet. Tambahkan kas tunai, rekening bank, atau e-wallet agar saldo lancar terhitung otomatis.
-                            </div>
-                          ) : (
-                            <ul className="divide-y divide-border">
-                              {wallets.map((wallet) => (
-                                <li
-                                  key={wallet.id}
-                                  className="flex items-center justify-between gap-3 py-2.5 first:pt-1 last:pb-1"
-                                >
-                                  <div className="min-w-0 flex-1">
-                                    <p className="truncate text-sm font-medium text-text-primary">
-                                      {wallet.name}
-                                    </p>
-                                    <p className="text-xs text-text-secondary">
-                                      {WALLET_TYPE_LABELS[wallet.type]}
-                                    </p>
-                                  </div>
-
-                                  <div className="flex shrink-0 items-center gap-2">
-                                    <span
-                                      className={[
-                                        'text-sm font-bold tabular-nums',
-                                        wallet.balance < 0
-                                          ? 'text-status-danger'
-                                          : 'text-text-primary',
-                                      ].join(' ')}
-                                    >
-                                      {formatSignedRupiah(wallet.balance)}
-                                    </span>
-
-                                    <button
-                                      type="button"
-                                      onClick={() => setAdjustingWallet(wallet)}
-                                      className="inline-flex min-h-[44px] items-center rounded-[var(--radius-control)] border border-border bg-canvas px-2.5 text-xs font-semibold text-text-primary transition-colors hover:border-accent/40 hover:text-accent"
-                                    >
-                                      Sesuaikan saldo
-                                    </button>
-                                  </div>
-                                </li>
-                              ))}
-                            </ul>
-                          )}
-                        </div>
-                      )}
-
-                      {/* Editable Neraca Entries */}
-                      {catEntries.length === 0 ? (
-                        <p className="py-1 text-xs text-text-secondary">
-                          Belum ada pos di kelompok ini.
-                        </p>
-                      ) : (
-                        <div className="space-y-2.5">
-                          {catEntries.map((entry) => {
-                            const draft =
-                              draftAmounts[entry.id] ?? entry.amount;
-                            const state = rowStates[entry.id] ?? {
-                              status: 'idle',
-                            };
-
-                            return (
-                              <div
-                                key={entry.id}
-                                className="rounded-[var(--radius-control)] border border-border bg-surface p-3"
-                              >
-                                <div className="flex items-center justify-between gap-2">
-                                  <label
-                                    htmlFor={`neraca-entry-${entry.id}`}
-                                    className="min-w-0 flex-1 truncate text-sm font-medium text-text-primary"
-                                  >
-                                    {entry.name}
-                                  </label>
-
-                                  <div className="flex shrink-0 items-center gap-2">
-                                    {state.status === 'saving' && (
-                                      <span className="text-[11px] font-medium text-text-secondary">
-                                        Menyimpan...
-                                      </span>
-                                    )}
-                                    {state.status === 'saved' && (
-                                      <span className="text-[11px] font-semibold text-[#065F46]">
-                                        Tersimpan
-                                      </span>
-                                    )}
-                                    {state.status === 'conflict' && (
-                                      <span className="text-[11px] font-semibold text-[#92400E]">
-                                        Bentrok
-                                      </span>
-                                    )}
-                                    {state.status === 'error' && (
-                                      <span className="text-[11px] font-semibold text-[#991B1B]">
-                                        {state.message}
-                                      </span>
-                                    )}
-
-                                    <button
-                                      type="button"
-                                      onClick={() => setPendingDelete(entry)}
-                                      aria-label={`Hapus pos ${entry.name}`}
-                                      className="inline-flex h-11 w-11 items-center justify-center rounded-[var(--radius-control)] text-text-secondary transition-colors hover:bg-[#FEF2F2] hover:text-[#991B1B]"
-                                    >
-                                      <svg
-                                        aria-hidden="true"
-                                        viewBox="0 0 20 20"
-                                        fill="none"
-                                        className="h-4 w-4"
-                                        stroke="currentColor"
-                                        strokeWidth={1.75}
-                                        strokeLinecap="round"
-                                        strokeLinejoin="round"
-                                      >
-                                        <path d="M4.5 6h11M8 6V4.5h4V6m-5.5 0 .75 9.5h5.5L13.5 6" />
-                                      </svg>
-                                    </button>
-                                  </div>
-                                </div>
-
-                                <div className="mt-2">
-                                  <RupiahInput
-                                    id={`neraca-entry-${entry.id}`}
-                                    aria-label={`Nominal ${entry.name}`}
-                                    value={draft}
-                                    onChange={(next) =>
-                                      handleAmountChange(entry.id, next)
-                                    }
-                                    onBlur={() => handleAmountBlur(entry.id)}
-                                  />
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      )}
-
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setAddEntrySheetState({
-                            isOpen: true,
-                            categoryId: cat.id,
-                          })
-                        }
-                        className="inline-flex min-h-[44px] w-full items-center justify-center rounded-[var(--radius-control)] border border-dashed border-border bg-surface px-3 text-xs font-semibold text-accent transition-colors hover:border-accent/50 hover:bg-canvas"
-                      >
-                        + Tambah pos di {cat.groupLabel}
-                      </button>
-                    </div>
-                  )}
                 </section>
               );
             })}
           </div>
+        )}
+          </>
         )}
       </div>
 

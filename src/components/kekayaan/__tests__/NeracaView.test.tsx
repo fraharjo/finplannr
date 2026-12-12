@@ -167,9 +167,29 @@ describe('NeracaView', () => {
     // Debt = 2.000.000 => Net Worth = 13.500.000
     expect(screen.getByText('Rp 13.500.000')).toBeTruthy();
     expect(screen.getAllByText('Rp 15.500.000').length).toBeGreaterThanOrEqual(1);
+
+    fireEvent.click(screen.getByRole('button', { name: /aset lancar/i }));
     expect(screen.getByText('BCA Rumah')).toBeTruthy();
     expect(screen.getAllByText('Kas Tunai').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText('Dompet (aset lancar)')).toBeTruthy();
+    expect(screen.getByText('Saldo Dompet (Otomatis)')).toBeTruthy();
+  });
+
+  it('shows "Belum diisi" status when assets and debts are zero', () => {
+    render(
+      <NeracaView
+        householdName="Keluarga Raharjo"
+        snapshotId="snap-1"
+        year={2026}
+        month={12}
+        isActiveMonth={true}
+        initialCategories={CATEGORIES}
+        initialEntries={[]}
+        initialWallets={[]}
+      />,
+    );
+
+    expect(screen.getByText('Belum diisi')).toBeTruthy();
+    expect(screen.queryByText('Positif')).toBeNull();
   });
 
   it('opens Sesuaikan saldo sheet and updates wallet balance via adjustWalletBalance', async () => {
@@ -196,10 +216,10 @@ describe('NeracaView', () => {
       />,
     );
 
-    const adjustButtons = screen.getAllByRole('button', {
-      name: 'Sesuaikan saldo',
-    });
-    fireEvent.click(adjustButtons[1]); // Kas Tunai
+    fireEvent.click(screen.getByRole('button', { name: /aset lancar/i }));
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Sesuaikan saldo Kas Tunai' }),
+    );
 
     expect(screen.getByRole('dialog')).toBeTruthy();
     const actualInput = screen.getByLabelText('Saldo aktual saat ini');
@@ -220,6 +240,7 @@ describe('NeracaView', () => {
     });
 
     // Net Worth drops by 100.000 from 13.500.000 to 13.400.000
+    fireEvent.click(screen.getByRole('button', { name: /kembali/i }));
     await waitFor(() => {
       expect(screen.getByText('Rp 13.400.000')).toBeTruthy();
     });
@@ -250,7 +271,8 @@ describe('NeracaView', () => {
       />,
     );
 
-    const depositoInput = screen.getByLabelText('Nominal Deposito');
+    fireEvent.click(screen.getByRole('button', { name: /aset lancar/i }));
+    const depositoInput = screen.getByLabelText('Deposito');
     fireEvent.change(depositoInput, { target: { value: '6000000' } });
 
     await act(async () => {
@@ -291,7 +313,7 @@ describe('NeracaView', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: '+ Tambah dompet' }));
+    fireEvent.click(screen.getByRole('button', { name: '+ Dompet' }));
     fireEvent.click(screen.getByRole('button', { name: 'E-Wallet' }));
     fireEvent.change(screen.getByLabelText('Nama dompet'), {
       target: { value: 'GoPay' },
@@ -310,9 +332,10 @@ describe('NeracaView', () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByText('GoPay')).toBeTruthy();
       expect(screen.getByText('Rp 13.750.000')).toBeTruthy();
     });
+    fireEvent.click(screen.getByRole('button', { name: /aset lancar/i }));
+    expect(screen.getByText('GoPay')).toBeTruthy();
   });
 
   it('queues and saves reverted original amount when user reverts mid-flight during an active save', async () => {
@@ -345,8 +368,9 @@ describe('NeracaView', () => {
       />,
     );
 
+    fireEvent.click(screen.getByRole('button', { name: /aset lancar/i }));
     const depositoInput = screen.getByLabelText(
-      'Nominal Deposito',
+      'Deposito',
     ) as HTMLInputElement;
 
     // 1. Change 5.000.000 -> 7.000.000 and blur (in-flight at version 1)
@@ -416,10 +440,10 @@ describe('NeracaView', () => {
       />,
     );
 
-    const adjustButtons = screen.getAllByRole('button', {
-      name: 'Sesuaikan saldo',
-    });
-    fireEvent.click(adjustButtons[1]); // Kas Tunai (v2)
+    fireEvent.click(screen.getByRole('button', { name: /aset lancar/i }));
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Sesuaikan saldo Kas Tunai' }),
+    );
 
     fireEvent.change(screen.getByLabelText('Saldo aktual saat ini'), {
       target: { value: '400000' },

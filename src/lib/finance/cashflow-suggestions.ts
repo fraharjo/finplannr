@@ -216,6 +216,102 @@ const CATEGORY_POS_SPECS: Record<string, CategoryPosSpec> = {
       { name: 'Pinjaman Online' },
     ],
   },
+  asset_liquid: {
+    defaultItems: [
+      { name: 'Kas Tunai' },
+      { name: 'Rekening Bank' },
+      { name: 'E-Wallet' },
+    ],
+    frequentChips: [
+      { name: 'Dana Darurat' },
+      { name: 'Deposito Jangka Pendek' },
+    ],
+    searchPool: [
+      { name: 'Kas Tunai' },
+      { name: 'Rekening Bank' },
+      { name: 'E-Wallet' },
+      { name: 'Dana Darurat' },
+      { name: 'Deposito Jangka Pendek' },
+    ],
+  },
+  asset_invest: {
+    defaultItems: [
+      { name: 'Reksadana' },
+      { name: 'Saham' },
+      { name: 'Emas' },
+      { name: 'Deposito' },
+    ],
+    frequentChips: [
+      { name: 'Obligasi/SBN' },
+      { name: 'Kripto' },
+      { name: 'P2P' },
+      { name: 'Unit Link' },
+    ],
+    searchPool: [
+      { name: 'Reksadana' },
+      { name: 'Saham' },
+      { name: 'Emas' },
+      { name: 'Deposito' },
+      { name: 'Obligasi/SBN' },
+      { name: 'Kripto' },
+      { name: 'P2P' },
+      { name: 'Unit Link' },
+    ],
+  },
+  asset_nonliquid: {
+    defaultItems: [
+      { name: 'Rumah/Apartemen' },
+      { name: 'Kendaraan' },
+    ],
+    frequentChips: [
+      { name: 'Tanah' },
+      { name: 'Perhiasan' },
+      { name: 'Elektronik' },
+      { name: 'BPJS JHT' },
+      { name: 'DPLK' },
+    ],
+    searchPool: [
+      { name: 'Rumah/Apartemen' },
+      { name: 'Kendaraan' },
+      { name: 'Tanah' },
+      { name: 'Perhiasan' },
+      { name: 'Elektronik' },
+      { name: 'BPJS JHT' },
+      { name: 'DPLK' },
+    ],
+  },
+  debt_short: {
+    defaultItems: [
+      { name: 'Kartu Kredit' },
+      { name: 'Paylater' },
+    ],
+    frequentChips: [
+      { name: 'Pinjaman Online' },
+      { name: 'Pinjaman Teman/Keluarga' },
+    ],
+    searchPool: [
+      { name: 'Kartu Kredit' },
+      { name: 'Paylater' },
+      { name: 'Pinjaman Online' },
+      { name: 'Pinjaman Teman/Keluarga' },
+    ],
+  },
+  debt_long: {
+    defaultItems: [
+      { name: 'KPR' },
+      { name: 'Kredit Kendaraan' },
+    ],
+    frequentChips: [
+      { name: 'KTA' },
+      { name: 'Pinjaman Pendidikan' },
+    ],
+    searchPool: [
+      { name: 'KPR' },
+      { name: 'Kredit Kendaraan' },
+      { name: 'KTA' },
+      { name: 'Pinjaman Pendidikan' },
+    ],
+  },
 };
 
 export function getCategoryPosSpec(groupKey: string): CategoryPosSpec {
