@@ -147,10 +147,12 @@ describe('cashflow-loader and neraca-loader error & idempotent seed handling', (
             }).then(resolve);
           return { select: () => chain };
         }
-        if (table === 'wallets') {
+        if (table === 'wallets' || table === 'transactions') {
           const chain: Record<string, unknown> = {};
           chain.eq = vi.fn(() => chain);
           chain.order = vi.fn(async () => ({ data: [], error: null }));
+          chain.then = (resolve: (val: unknown) => void) =>
+            Promise.resolve({ data: [], error: null }).then(resolve);
           return { select: () => chain };
         }
         throw new Error(`Unexpected table: ${table}`);
@@ -289,10 +291,12 @@ describe('cashflow-loader and neraca-loader error & idempotent seed handling', (
               }),
           };
         }
-        if (table === 'wallets') {
+        if (table === 'wallets' || table === 'transactions') {
           const chain: Record<string, unknown> = {};
           chain.eq = vi.fn(() => chain);
           chain.order = vi.fn(async () => ({ data: [], error: null }));
+          chain.then = (resolve: (val: unknown) => void) =>
+            Promise.resolve({ data: [], error: null }).then(resolve);
           return { select: () => chain };
         }
         throw new Error(`Unexpected table: ${table}`);

@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   useCallback,
@@ -37,6 +38,7 @@ export interface NeracaViewProps {
   initialCategories: NeracaCategoryDTO[];
   initialEntries: CashflowEntryDTO[];
   initialWallets: WalletDTO[];
+  fromCheckUp?: boolean;
 }
 
 type RowSaveState =
@@ -64,6 +66,7 @@ export function NeracaView({
   initialCategories,
   initialEntries,
   initialWallets,
+  fromCheckUp = false,
 }: NeracaViewProps) {
   const router = useRouter();
   const [isNavigating, startTransition] = useTransition();
@@ -661,6 +664,20 @@ export function NeracaView({
           </div>
         )}
 
+        {fromCheckUp && (
+          <div className="flex items-center justify-between gap-3 rounded-[var(--radius-card)] border border-accent/30 bg-[#EFF6FF] px-3.5 py-2.5 text-xs">
+            <span className="font-semibold text-accent">
+              Sedang melengkapi data Check Up
+            </span>
+            <Link
+              href={`/check-up?year=${year}&month=${month}`}
+              className="inline-flex min-h-[44px] shrink-0 items-center font-bold text-accent underline underline-offset-2"
+            >
+              Lihat perubahan skor Check Up kamu
+            </Link>
+          </div>
+        )}
+
         {/* Primary Focal Hero Card: Kekayaan Bersih */}
         <section
           aria-label="Ringkasan kekayaan bersih"
@@ -709,6 +726,18 @@ export function NeracaView({
               </dd>
             </div>
           </dl>
+
+          {isActiveMonth && wallets.length > 0 && (
+            <div className="mt-3 border-t border-border pt-3">
+              <button
+                type="button"
+                onClick={() => setAdjustingWallet(wallets[0])}
+                className="inline-flex min-h-[44px] w-full items-center justify-center rounded-[var(--radius-control)] border border-border bg-canvas px-3 text-xs font-semibold text-text-primary transition-colors hover:border-accent/40 hover:text-accent"
+              >
+                Update Cepat Saldo Dompet
+              </button>
+            </div>
+          )}
         </section>
 
         {/* Status / Conflict / Error Banners */}
@@ -807,7 +836,13 @@ export function NeracaView({
                         </span>
                       </div>
                       <p className="mt-0.5 text-xs text-text-secondary">
-                        {isDebtGroup ? 'Kewajiban' : 'Aset'}
+                        {isDebtGroup
+                          ? 'Kewajiban'
+                          : isLiquidGroup
+                            ? 'Aset · Likuid / Setara Kas'
+                            : cat.resumeBucket === 'asset_invest'
+                              ? 'Aset · Investasi'
+                              : 'Aset · Tetap / Tidak Lancar'}
                       </p>
                     </div>
 

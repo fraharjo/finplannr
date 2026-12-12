@@ -46,6 +46,10 @@ export default async function CashflowPage({
 
   const { data } = result;
 
+  const rawFrom = Array.isArray(resolvedParams.from)
+    ? resolvedParams.from[0]
+    : resolvedParams.from;
+
   return (
     <CashflowView
       key={`${data.snapshotId}-${data.year}`}
@@ -57,6 +61,8 @@ export default async function CashflowPage({
       initialCategories={data.categories}
       initialMonthlyEntries={data.monthlyEntries}
       initialAnnualEntries={data.annualEntries}
+      actualMonthlyExpenseTotal={data.actualMonthlyExpenseTotal}
+      fromCheckUp={rawFrom === 'checkup'}
     />
   );
 }

@@ -2,6 +2,8 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { AppShell } from '@/components/AppShell';
+import { CheckUpRatioCard } from '@/components/check-up/CheckUpRatioCard';
+import { CatMascot } from '@/components/mascot/CatMascot';
 import {
   buildPeriodQuery,
   clampPeriodParams,
@@ -9,7 +11,6 @@ import {
   getJakartaYearMonth,
 } from '@/lib/actions/entries-rules';
 import { loadDashboardData } from '@/lib/finance/dashboard-loader';
-import { getStatusPillClasses } from '@/lib/finance/format-helpers';
 
 export const dynamic = 'force-dynamic';
 
@@ -53,7 +54,7 @@ export default async function CheckUpPage({ searchParams }: CheckUpPageProps) {
   }
 
   const { data } = result;
-  const { checkUp } = data;
+  const { checkUp, resume } = data;
   const periodLabel = formatIndonesianMonthYear(data.year, data.month);
   const periodQuery = buildPeriodQuery(
     resolved.year,
@@ -67,6 +68,11 @@ export default async function CheckUpPage({ searchParams }: CheckUpPageProps) {
   const uncomputableCount = checkUp.ratios.filter(
     (r) => r.status === 'uncomputable',
   ).length;
+  const hasDebtConsistencyGap =
+    resume.cashflow.totalDebtInstallment > 0 && resume.neraca.totalDebt === 0;
+  const allSafe =
+    checkUp.scoreDenominator > 0 &&
+    checkUp.scoreNumerator === checkUp.scoreDenominator;
 
   return (
     <AppShell
@@ -79,12 +85,24 @@ export default async function CheckUpPage({ searchParams }: CheckUpPageProps) {
           aria-label="Skor Financial Check Up"
           className="rounded-[var(--radius-card)] border border-border bg-surface p-5"
         >
-          <p className="text-xs font-medium text-text-secondary">
-            Hasil Evaluasi 8 Rasio Keuangan
-          </p>
-          <h2 className="mt-1 text-[28px] font-bold tracking-tight text-text-primary tabular-nums">
-            Skor kamu {checkUp.scoreNumerator} dari {checkUp.scoreDenominator}
-          </h2>
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="text-xs font-medium text-text-secondary">
+                Hasil Evaluasi 8 Rasio Keuangan
+              </p>
+              <h2 className="mt-1 text-[28px] font-bold tracking-tight text-text-primary tabular-nums">
+                Skor kamu {checkUp.scoreNumerator} dari {checkUp.scoreDenominator}
+              </h2>
+            </div>
+            {allSafe && (
+              <CatMascot
+                state="sleeping"
+                size="sm"
+                interactive
+                className="shrink-0"
+              />
+            )}
+          </div>
           <p className="mt-1.5 text-sm leading-relaxed text-text-secondary">
             {getScoreHeadlineCopy(
               checkUp.scoreNumerator,
@@ -111,55 +129,38 @@ export default async function CheckUpPage({ searchParams }: CheckUpPageProps) {
           </div>
         </section>
 
+        {hasDebtConsistencyGap && (
+          <section
+            role="status"
+            aria-label="Pengingat konsistensi data utang"
+            className="rounded-[var(--radius-card)] border border-status-warn/40 bg-[#FFFBEB] p-4"
+          >
+            <p className="text-xs font-bold text-[#92400E]">
+              Data utang belum tercatat di Kekayaan
+            </p>
+            <p className="mt-1 text-xs leading-relaxed text-[#92400E]">
+              Kamu mencatat cicilan bulanan di Cashflow, tapi sisa pokok utang
+              di Kekayaan masih Rp 0. Lengkapi sisa utang supaya rasio Utang vs
+              Aset lebih akurat.
+            </p>
+            <Link
+              href={`/kekayaan?year=${data.year}&month=${data.month}&from=checkup`}
+              className="mt-2.5 inline-flex min-h-[44px] items-center rounded-[var(--radius-control)] border border-status-warn/40 bg-surface px-3 text-xs font-semibold text-[#92400E] transition-colors hover:bg-canvas"
+            >
+              Lengkapi Sisa Utang
+            </Link>
+          </section>
+        )}
+
         {/* All 8 Ratios (sorted: kurang -> aman -> uncomputable) */}
         <section aria-label="Daftar 8 rasio keuangan" className="space-y-3">
           {checkUp.ratios.map((ratio) => (
-            <article
+            <CheckUpRatioCard
               key={ratio.id}
-              className="rounded-[var(--radius-card)] border border-border bg-surface p-4"
-            >
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <h3 className="text-sm font-bold text-text-primary">
-                    {ratio.name}
-                  </h3>
-                  <p className="mt-0.5 text-xs text-text-secondary tabular-nums">
-                    Target: {ratio.benchmarkLabel}
-                  </p>
-                </div>
-
-                <span
-                  className={[
-                    'shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold',
-                    getStatusPillClasses(ratio.status),
-                  ].join(' ')}
-                >
-                  {ratio.statusLabel}
-                </span>
-              </div>
-
-              <div className="mt-3 flex items-baseline justify-between gap-2 border-t border-border pt-2.5">
-                <span className="text-xs font-medium text-text-secondary">
-                  Nilai saat ini
-                </span>
-                <span
-                  className={[
-                    'text-base font-bold tabular-nums',
-                    ratio.status === 'aman'
-                      ? 'text-[#065F46]'
-                      : ratio.status === 'kurang'
-                        ? 'text-[#92400E]'
-                        : 'text-text-secondary',
-                  ].join(' ')}
-                >
-                  {ratio.displayValue}
-                </span>
-              </div>
-
-              <p className="mt-2.5 rounded-[var(--radius-control)] bg-canvas px-3 py-2.5 text-xs leading-relaxed text-text-primary">
-                {ratio.commentary}
-              </p>
-            </article>
+              ratio={ratio}
+              year={data.year}
+              month={data.month}
+            />
           ))}
         </section>
 

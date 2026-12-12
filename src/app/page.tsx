@@ -306,11 +306,7 @@ export default async function BerandaPage() {
           <p
             className={[
               'text-2xl font-bold tracking-tight tabular-nums',
-              neraca.netWorth < 0
-                ? 'text-status-danger'
-                : neraca.netWorth > 0
-                  ? 'text-text-primary'
-                  : 'text-text-primary',
+              neraca.netWorth < 0 ? 'text-status-danger' : 'text-text-primary',
             ].join(' ')}
           >
             {formatSignedRupiah(neraca.netWorth)}
@@ -341,9 +337,12 @@ export default async function BerandaPage() {
             <h2 className="text-base font-semibold text-text-primary">
               4 Rasio Utama
             </h2>
-            <span className="text-xs font-semibold text-text-secondary tabular-nums">
+            <Link
+              href="/check-up"
+              className="inline-flex min-h-[44px] items-center rounded-full border border-border bg-canvas px-3 text-xs font-semibold text-accent tabular-nums transition-colors hover:border-accent"
+            >
               Skor {data.checkUp.scoreLabel}
-            </span>
+            </Link>
           </div>
 
           <ul className="mt-3 divide-y divide-border">

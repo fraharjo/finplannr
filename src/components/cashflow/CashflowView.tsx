@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   useCallback,
@@ -36,6 +37,8 @@ export interface CashflowViewProps {
   initialCategories: CashflowCategoryDTO[];
   initialMonthlyEntries: CashflowEntryDTO[];
   initialAnnualEntries: CashflowEntryDTO[];
+  actualMonthlyExpenseTotal?: number;
+  fromCheckUp?: boolean;
 }
 
 type RowSaveState =
@@ -68,6 +71,8 @@ export function CashflowView({
   initialCategories,
   initialMonthlyEntries,
   initialAnnualEntries,
+  actualMonthlyExpenseTotal = 0,
+  fromCheckUp = false,
 }: CashflowViewProps) {
   const router = useRouter();
   const [isNavigating, startTransition] = useTransition();
@@ -645,6 +650,7 @@ export function CashflowView({
   const summary = useMemo(() => {
     let totalIncome = 0;
     let totalOutflow = 0;
+    let plannedMonthlyExpense = 0;
 
     for (const cat of periodCategories) {
       const catTotal = categoryTotals.get(cat.id) ?? 0;
@@ -652,15 +658,40 @@ export function CashflowView({
         totalIncome += catTotal;
       } else {
         totalOutflow += catTotal;
+        if (cat.resumeBucket !== 'savings') {
+          plannedMonthlyExpense += catTotal;
+        }
       }
     }
 
     return {
       totalIncome,
       totalOutflow,
+      plannedMonthlyExpense,
       remaining: totalIncome - totalOutflow,
     };
   }, [periodCategories, categoryTotals]);
+
+  const spendingPace = useMemo(() => {
+    if (activePeriod !== 'monthly' || summary.plannedMonthlyExpense <= 0) {
+      return null;
+    }
+    const daysInMonth = new Date(year, month, 0).getDate();
+    const now = new Date();
+    const isCurrent = now.getFullYear() === year && now.getMonth() + 1 === month;
+    const elapsedDays = isCurrent ? now.getDate() : daysInMonth;
+    const spendPct = Math.min(
+      100,
+      Math.round((actualMonthlyExpenseTotal / summary.plannedMonthlyExpense) * 100),
+    );
+    const timePct = Math.round((elapsedDays / daysInMonth) * 100);
+    return {
+      spendPct,
+      timePct,
+      daysRemaining: Math.max(0, daysInMonth - elapsedDays),
+      isOverPace: spendPct > timePct + 10,
+    };
+  }, [activePeriod, actualMonthlyExpenseTotal, month, summary.plannedMonthlyExpense, year]);
 
   const yearOptions = useMemo(() => {
     const base = new Set<number>();
@@ -700,6 +731,20 @@ export function CashflowView({
       headerAction={headerAction}
     >
       <div className="space-y-4">
+        {fromCheckUp && (
+          <div className="flex items-center justify-between gap-3 rounded-[var(--radius-card)] border border-accent/30 bg-[#EFF6FF] px-3.5 py-2.5 text-xs">
+            <span className="font-semibold text-accent">
+              Sedang memperbaiki rasio Check Up
+            </span>
+            <Link
+              href={`/check-up?year=${year}&month=${month}`}
+              className="inline-flex min-h-[44px] shrink-0 items-center font-bold text-accent underline underline-offset-2"
+            >
+              Lihat perubahan skor Check Up kamu
+            </Link>
+          </div>
+        )}
+
         {/* Period Tabs: Bulanan / Tahunan */}
         <div
           role="tablist"
@@ -973,6 +1018,42 @@ export function CashflowView({
               </dd>
             </div>
           </dl>
+
+          {spendingPace && (
+            <div className="mt-3 border-t border-border pt-3">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="font-medium text-text-secondary">
+                  Laju pengeluaran bulan ini
+                </span>
+                <span
+                  className={[
+                    'font-semibold tabular-nums',
+                    spendingPace.isOverPace
+                      ? 'text-[#92400E]'
+                      : 'text-[#065F46]',
+                  ].join(' ')}
+                >
+                  {spendingPace.spendPct}% terpakai · sisa {spendingPace.daysRemaining} hari
+                </span>
+              </div>
+              <div
+                aria-hidden="true"
+                className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-canvas"
+              >
+                <div
+                  className={[
+                    'h-full rounded-full transition-all',
+                    spendingPace.isOverPace ? 'bg-status-warn' : 'bg-accent',
+                  ].join(' ')}
+                  style={{ width: `${spendingPace.spendPct}%` }}
+                />
+              </div>
+              <p className="mt-1 text-[11px] text-text-secondary tabular-nums">
+                Realisasi Rp {formatRupiah(actualMonthlyExpenseTotal)} dari rencana Rp{' '}
+                {formatRupiah(summary.plannedMonthlyExpense)}
+              </p>
+            </div>
+          )}
 
           {summary.totalIncome === 0 && summary.totalOutflow === 0 && (
             <p className="mt-3 text-xs leading-relaxed text-text-secondary">

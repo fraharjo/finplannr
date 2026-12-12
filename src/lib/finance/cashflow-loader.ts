@@ -19,6 +19,7 @@ export interface CashflowPageData {
   snapshotId: string;
   year: number;
   month: number;
+  actualMonthlyExpenseTotal: number;
   categories: CashflowCategoryDTO[];
   monthlyEntries: CashflowEntryDTO[];
   annualEntries: CashflowEntryDTO[];
@@ -141,6 +142,7 @@ export async function loadCashflowPageData(params: {
   const [
     { data: initialMonthlyRows, error: initialMonthlyError },
     { data: initialAnnualRows, error: initialAnnualError },
+    { data: expenseTxRows, error: expenseTxError },
   ] = await Promise.all([
     supabase
       .from('entries')
@@ -155,11 +157,22 @@ export async function loadCashflowPageData(params: {
       .is('snapshot_id', null)
       .eq('year', params.year)
       .order('created_at', { ascending: true }),
+    supabase
+      .from('transactions')
+      .select('amount')
+      .eq('household_id', householdId)
+      .eq('snapshot_id', snapshotId)
+      .eq('kind', 'expense'),
   ]);
 
-  if (initialMonthlyError || initialAnnualError) {
+  if (initialMonthlyError || initialAnnualError || expenseTxError) {
     throw new Error('Failed to load cashflow entries');
   }
+
+  const actualMonthlyExpenseTotal = (expenseTxRows ?? []).reduce(
+    (sum, row) => sum + Number(row.amount ?? 0),
+    0,
+  );
 
   const allMonthlyRows = (initialMonthlyRows ?? []) as RawEntryRow[];
   const allAnnualRows = (initialAnnualRows ?? []) as RawEntryRow[];
@@ -268,6 +281,7 @@ export async function loadCashflowPageData(params: {
       snapshotId,
       year: params.year,
       month: params.month,
+      actualMonthlyExpenseTotal,
       categories: categoryRows.map(mapCategoryRow),
       monthlyEntries: monthlyRows.map(mapEntryRow),
       annualEntries: annualRows.map(mapEntryRow),

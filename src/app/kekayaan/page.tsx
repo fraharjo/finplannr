@@ -39,6 +39,10 @@ export default async function KekayaanPage({
 
   const { data } = result;
 
+  const rawFrom = Array.isArray(resolvedParams.from)
+    ? resolvedParams.from[0]
+    : resolvedParams.from;
+
   return (
     <NeracaView
       key={`${data.snapshotId}-${data.year}-${data.month}`}
@@ -50,6 +54,7 @@ export default async function KekayaanPage({
       initialCategories={data.categories}
       initialEntries={data.entries}
       initialWallets={data.wallets}
+      fromCheckUp={rawFrom === 'checkup'}
     />
   );
 }
