@@ -1,8 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
-import { CatMascot, type CatMascotState } from '@/components/mascot/CatMascot';
+import { useRef, useState } from 'react';
 import { createGuidedHouseholdAction } from '@/lib/actions/household';
 import {
   resolveGuidedWorkspaceName,
@@ -37,7 +36,7 @@ const ESTIMATE_OPTIONS = [
 
 /**
  * 5-step conversational Guided Onboarding replacing the mandatory household form.
- * Supports Solo, Household, and Explore modes with an interactive CatMascot.
+ * Supports Solo, Household, and Explore modes.
  */
 export function GuidedOnboardingFlow({ userLabel }: GuidedOnboardingFlowProps) {
   const router = useRouter();
@@ -50,43 +49,13 @@ export function GuidedOnboardingFlow({ userLabel }: GuidedOnboardingFlowProps) {
   const [monthlyEstimateRange, setMonthlyEstimateRange] = useState<
     string | null
   >(null);
-  const [idleLevel, setIdleLevel] = useState<'active' | 'yawn' | 'lounge'>(
-    'active',
-  );
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const submitLockRef = useRef(false);
 
-  // Idle timer for playful cat mascot reactions (15s yawning, 35s lounging)
-  useEffect(() => {
-    const yawnTimer = window.setTimeout(() => {
-      setIdleLevel('yawn');
-    }, 15000);
-    const loungeTimer = window.setTimeout(() => {
-      setIdleLevel('lounge');
-    }, 35000);
-
-    return () => {
-      window.clearTimeout(yawnTimer);
-      window.clearTimeout(loungeTimer);
-    };
-  }, [step, mode, primaryGoals, trackingCadence, monthlyEstimateRange, askHouseholdName]);
-
   const markInteracted = () => {
-    setIdleLevel('active');
     setError(null);
   };
-
-  let mascotState: CatMascotState = 'greeting';
-  if (isSubmitting) {
-    mascotState = 'walking';
-  } else if (idleLevel === 'lounge') {
-    mascotState = 'lounging';
-  } else if (idleLevel === 'yawn') {
-    mascotState = 'yawning';
-  } else if (step >= 2 && step <= 4) {
-    mascotState = 'stretching';
-  }
 
   const resolvedName = resolveGuidedWorkspaceName(mode, customName);
 
@@ -500,14 +469,6 @@ export function GuidedOnboardingFlow({ userLabel }: GuidedOnboardingFlowProps) {
           </div>
         </div>
       )}
-
-      <CatMascot
-        state={mascotState}
-        size="md"
-        interactive
-        floating
-        onInteract={markInteracted}
-      />
     </div>
   );
 }

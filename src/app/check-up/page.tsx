@@ -3,7 +3,6 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { AppShell } from '@/components/AppShell';
 import { CheckUpRatioCard } from '@/components/check-up/CheckUpRatioCard';
-import { CatMascot } from '@/components/mascot/CatMascot';
 import {
   buildPeriodQuery,
   clampPeriodParams,
@@ -70,9 +69,6 @@ export default async function CheckUpPage({ searchParams }: CheckUpPageProps) {
   ).length;
   const hasDebtConsistencyGap =
     resume.cashflow.totalDebtInstallment > 0 && resume.neraca.totalDebt === 0;
-  const allSafe =
-    checkUp.scoreDenominator > 0 &&
-    checkUp.scoreNumerator === checkUp.scoreDenominator;
 
   return (
     <AppShell
@@ -94,14 +90,6 @@ export default async function CheckUpPage({ searchParams }: CheckUpPageProps) {
                 Skor kamu {checkUp.scoreNumerator} dari {checkUp.scoreDenominator}
               </h2>
             </div>
-            {allSafe && (
-              <CatMascot
-                state="sleeping"
-                size="sm"
-                interactive
-                className="shrink-0"
-              />
-            )}
           </div>
           <p className="mt-1.5 text-sm leading-relaxed text-text-secondary">
             {getScoreHeadlineCopy(

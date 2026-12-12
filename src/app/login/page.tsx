@@ -3,7 +3,6 @@ import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { InAppBrowserBanner } from '@/components/InAppBrowserBanner';
 import { GoogleSignInButton } from '@/components/auth/GoogleSignInButton';
-import { CatMascot } from '@/components/mascot/CatMascot';
 import { sanitizeRedirectPath } from '@/lib/actions/household-rules';
 import { createClient } from '@/lib/supabase/server';
 
@@ -138,15 +137,6 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
           </div>
         </section>
       </main>
-
-      <CatMascot
-        state="greeting"
-        size="md"
-        interactive
-        floating
-        autonomous
-        priority
-      />
     </div>
   );
 }

@@ -2,7 +2,6 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  act,
   cleanup,
   fireEvent,
   render,
@@ -102,28 +101,5 @@ describe('GuidedOnboardingFlow', () => {
       });
     });
     expect(pushMock).toHaveBeenCalledWith('/');
-  });
-
-  it('transitions CatMascot to yawning and lounging when user is idle', () => {
-    vi.useFakeTimers();
-    const { container } = render(<GuidedOnboardingFlow userLabel="Fadli" />);
-
-    expect(
-      container.querySelector('[data-mascot-state="greeting"]'),
-    ).toBeTruthy();
-
-    act(() => {
-      vi.advanceTimersByTime(16000);
-    });
-    expect(
-      container.querySelector('[data-mascot-state="yawning"]'),
-    ).toBeTruthy();
-
-    act(() => {
-      vi.advanceTimersByTime(20000);
-    });
-    expect(
-      container.querySelector('[data-mascot-state="lounging"]'),
-    ).toBeTruthy();
   });
 });
