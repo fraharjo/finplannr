@@ -63,6 +63,23 @@ function formatSignedRupiah(amount: number): string {
   return `Rp ${formatRupiah(amount)}`;
 }
 
+function getGroupBarColor(groupKey: string): string {
+  switch (groupKey) {
+    case 'asset_liquid':
+      return '#3FBF8F';
+    case 'asset_invest':
+      return '#4A63D8';
+    case 'asset_nonliquid':
+      return '#9AA8EE';
+    case 'debt_short':
+      return '#FF9D8A';
+    case 'debt_long':
+      return '#D9614C';
+    default:
+      return '#D5D8EA';
+  }
+}
+
 export function NeracaView({
   householdName,
   snapshotId,
@@ -664,61 +681,246 @@ export function NeracaView({
           />
         ) : (
           <>
-        {/* Month Period Switcher */}
+        {/* Navy Hero Card: Period Switcher + Kekayaan Bersih + Trend Chart */}
         <section
-          aria-label="Periode neraca"
-          className="flex items-center justify-between gap-2 rounded-[var(--radius-card)] border border-border bg-surface px-3 py-2.5"
+          aria-label="Ringkasan kekayaan bersih"
+          className="rounded-[22px] bg-[#16205A] p-5 text-white shadow-sm"
         >
-          <button
-            type="button"
-            onClick={() => handleStepMonth(-1)}
-            disabled={isNavigating}
-            aria-label="Bulan sebelumnya"
-            className="inline-flex h-11 w-11 items-center justify-center rounded-[var(--radius-control)] border border-border bg-canvas text-text-primary transition-colors hover:border-accent/40 disabled:opacity-60"
-          >
-            <svg
-              aria-hidden="true"
-              viewBox="0 0 20 20"
-              fill="none"
-              className="h-4 w-4"
-              stroke="currentColor"
-              strokeWidth={1.75}
-              strokeLinecap="round"
-              strokeLinejoin="round"
+          <div className="flex items-center justify-between gap-2">
+            <div
+              aria-label="Periode neraca"
+              className="flex items-center gap-1"
             >
-              <path d="M12.5 5 7.5 10l5 5" />
-            </svg>
-          </button>
+              <button
+                type="button"
+                onClick={() => handleStepMonth(-1)}
+                disabled={isNavigating}
+                aria-label="Bulan sebelumnya"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-full text-white/80 transition-colors hover:bg-white/10 hover:text-white disabled:opacity-40"
+              >
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 20 20"
+                  fill="none"
+                  className="h-4 w-4"
+                  stroke="currentColor"
+                  strokeWidth={2}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M12.5 5 7.5 10l5 5" />
+                </svg>
+              </button>
+              <span className="text-sm font-semibold text-white">
+                {formatIndonesianMonthYear(year, month)}
+              </span>
+              <button
+                type="button"
+                onClick={() => handleStepMonth(1)}
+                disabled={isNavigating}
+                aria-label="Bulan berikutnya"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-full text-white/80 transition-colors hover:bg-white/10 hover:text-white disabled:opacity-40"
+              >
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 20 20"
+                  fill="none"
+                  className="h-4 w-4"
+                  stroke="currentColor"
+                  strokeWidth={2}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M7.5 5l5 5-5 5" />
+                </svg>
+              </button>
+            </div>
 
-          <div className="min-w-0 text-center">
-            <p className="text-sm font-bold text-text-primary">
-              {formatIndonesianMonthYear(year, month)}
-            </p>
-            <p className="text-[11px] font-medium text-text-secondary">
-              {isActiveMonth ? 'Bulan aktif (Dompet tersinkron)' : 'Arsip neraca bulanan'}
-            </p>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setPrivacyMasked((prev) => !prev)}
+                aria-label={
+                  privacyMasked ? 'Tampilkan nominal' : 'Sembunyikan nominal'
+                }
+                className="inline-flex min-h-[32px] items-center rounded-full border border-white/25 px-2.5 text-[11px] font-semibold text-white/90 hover:bg-white/10"
+              >
+                {privacyMasked ? 'Tampilkan' : 'Sembunyikan'}
+              </button>
+              <span
+                className={[
+                  'rounded-full px-2.5 py-0.5 text-[11px] font-semibold',
+                  summary.totalAssets === 0 && summary.totalDebt === 0
+                    ? 'border border-white/25 bg-white/10 text-white/90'
+                    : summary.netWorth >= 0
+                      ? 'bg-[#7EE2B8]/20 text-[#7EE2B8]'
+                      : 'bg-[#FF9D8A]/20 text-[#FF9D8A]',
+                ].join(' ')}
+              >
+                {summary.totalAssets === 0 && summary.totalDebt === 0
+                  ? 'Belum diisi'
+                  : summary.netWorth >= 0
+                    ? 'Positif'
+                    : 'Defisit'}
+              </span>
+            </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => handleStepMonth(1)}
-            disabled={isNavigating}
-            aria-label="Bulan berikutnya"
-            className="inline-flex h-11 w-11 items-center justify-center rounded-[var(--radius-control)] border border-border bg-canvas text-text-primary transition-colors hover:border-accent/40 disabled:opacity-60"
+          <p className="mt-4 text-xs text-white/75">Kekayaan bersih</p>
+          <p
+            className={[
+              'mt-1 text-[34px] leading-none font-extrabold tracking-tight tabular-nums sm:text-[42px]',
+              summary.totalAssets === 0 && summary.totalDebt === 0
+                ? 'text-white'
+                : summary.netWorth >= 0
+                  ? 'text-[#7EE2B8]'
+                  : 'text-[#FF9D8A]',
+            ].join(' ')}
           >
-            <svg
-              aria-hidden="true"
-              viewBox="0 0 20 20"
-              fill="none"
-              className="h-4 w-4"
-              stroke="currentColor"
-              strokeWidth={1.75}
-              strokeLinecap="round"
-              strokeLinejoin="round"
+            {privacyMasked ? 'Rp •••••' : formatSignedRupiah(summary.netWorth)}
+          </p>
+
+          {previousMonthNetWorth !== null && (
+            <p
+              className={[
+                'mt-2 text-xs font-semibold tabular-nums',
+                summary.netWorth - previousMonthNetWorth >= 0
+                  ? 'text-[#7EE2B8]'
+                  : 'text-[#FF9D8A]',
+              ].join(' ')}
             >
-              <path d="M7.5 5l5 5-5 5" />
-            </svg>
-          </button>
+              {privacyMasked
+                ? 'Perubahan bulan lalu: Rp •••••'
+                : (() => {
+                    const delta = summary.netWorth - previousMonthNetWorth;
+                    const arrow = delta > 0 ? '▲ ' : delta < 0 ? '▼ ' : '';
+                    const prefix = delta < 0 ? '-' : '';
+                    return `${arrow}${prefix}Rp ${formatRupiah(Math.abs(delta))} dari bulan lalu`;
+                  })()}
+            </p>
+          )}
+
+          {netWorthHistory.length >= 2 && (() => {
+            const values = netWorthHistory.map((p) => p.netWorth);
+            const minVal = Math.min(...values);
+            const maxVal = Math.max(...values);
+            const span = Math.max(1, maxVal - minVal);
+            const width = 300;
+            const height = 64;
+            const padX = 8;
+            const padY = 8;
+            const coords = netWorthHistory.map((pt, idx) => {
+              const x =
+                padX +
+                (idx / Math.max(1, netWorthHistory.length - 1)) *
+                  (width - padX * 2);
+              const y =
+                height -
+                padY -
+                ((pt.netWorth - minVal) / span) * (height - padY * 2);
+              return { x, y, label: pt.label.split(' ')[0] };
+            });
+            const pointsStr = coords
+              .map((c) => `${c.x.toFixed(1)},${c.y.toFixed(1)}`)
+              .join(' ');
+            const areaStr = `${padX},${height} ${pointsStr} ${coords[coords.length - 1].x.toFixed(1)},${height}`;
+            const lastPt = coords[coords.length - 1];
+
+            return (
+              <div className="mt-4">
+                <svg
+                  role="img"
+                  aria-label="Grafik tren kekayaan bersih"
+                  viewBox={`0 0 ${width} ${height}`}
+                  className="h-16 w-full overflow-visible"
+                >
+                  <polygon
+                    fill="#7EE2B8"
+                    fillOpacity="0.16"
+                    points={areaStr}
+                  />
+                  <polyline
+                    fill="none"
+                    stroke="#7EE2B8"
+                    strokeWidth="2.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    points={pointsStr}
+                  />
+                  <circle
+                    cx={lastPt.x}
+                    cy={lastPt.y}
+                    r="4"
+                    fill="#FFFFFF"
+                    stroke="#7EE2B8"
+                    strokeWidth="2"
+                  />
+                </svg>
+                <div className="mt-1 flex items-center justify-between text-[11px] text-white/70">
+                  {coords.map((c, idx) => (
+                    <span key={`${c.label}-${idx}`}>{c.label}</span>
+                  ))}
+                </div>
+              </div>
+            );
+          })()}
+        </section>
+
+        {/* Asset vs Debt Summary Bar */}
+        <section className="px-1">
+          <div className="flex items-center justify-between text-xs font-medium text-text-secondary tabular-nums">
+            <span>
+              Aset{' '}
+              <strong className="font-bold text-text-primary">
+                {privacyMasked
+                  ? 'Rp •••••'
+                  : `Rp ${formatRupiah(summary.totalAssets)}`}
+              </strong>
+            </span>
+            <span>
+              Utang{' '}
+              <strong className="font-bold text-text-primary">
+                {privacyMasked
+                  ? 'Rp •••••'
+                  : `Rp ${formatRupiah(summary.totalDebt)}`}
+              </strong>
+            </span>
+          </div>
+          {summary.totalAssets > 0 && (() => {
+            const liquid =
+              categories
+                .filter((c) => c.groupKey === 'asset_liquid')
+                .reduce((s, c) => s + (categoryTotals.get(c.id) ?? 0), 0) /
+              summary.totalAssets;
+            const invest =
+              categories
+                .filter((c) => c.groupKey === 'asset_invest')
+                .reduce((s, c) => s + (categoryTotals.get(c.id) ?? 0), 0) /
+              summary.totalAssets;
+            const nonLiquid = Math.max(0, 1 - liquid - invest);
+            return (
+              <div
+                aria-hidden="true"
+                className="mt-2 flex h-2.5 w-full gap-0.5 overflow-hidden rounded-full bg-border"
+              >
+                {liquid > 0 && (
+                  <div
+                    style={{ width: `${liquid * 100}%`, backgroundColor: '#3FBF8F' }}
+                  />
+                )}
+                {invest > 0 && (
+                  <div
+                    style={{ width: `${invest * 100}%`, backgroundColor: '#4A63D8' }}
+                  />
+                )}
+                {nonLiquid > 0 && (
+                  <div
+                    style={{ width: `${nonLiquid * 100}%`, backgroundColor: '#9AA8EE' }}
+                  />
+                )}
+              </div>
+            );
+          })()}
         </section>
 
         {!isActiveMonth && (
@@ -751,155 +953,6 @@ export function NeracaView({
             </Link>
           </div>
         )}
-
-        {/* Primary Focal Hero Card: Kekayaan Bersih */}
-        <section
-          aria-label="Ringkasan kekayaan bersih"
-          className="rounded-[var(--radius-card)] border border-border bg-surface p-4"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium text-text-secondary">
-              Kekayaan Bersih ({formatIndonesianMonthYear(year, month)})
-            </span>
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setPrivacyMasked((prev) => !prev)}
-                aria-label={
-                  privacyMasked ? 'Tampilkan nominal' : 'Sembunyikan nominal'
-                }
-                className="inline-flex min-h-[32px] items-center rounded-full border border-border bg-canvas px-2.5 text-[11px] font-semibold text-text-secondary hover:text-text-primary"
-              >
-                {privacyMasked ? 'Tampilkan' : 'Sembunyikan'}
-              </button>
-              <span
-                className={[
-                  'rounded-full px-2.5 py-0.5 text-xs font-semibold',
-                  summary.totalAssets === 0 && summary.totalDebt === 0
-                    ? 'border border-border bg-canvas text-text-secondary'
-                    : summary.netWorth >= 0
-                      ? 'bg-[#ECFDF5] text-[#065F46]'
-                      : 'bg-[#FEF2F2] text-[#991B1B]',
-                ].join(' ')}
-              >
-                {summary.totalAssets === 0 && summary.totalDebt === 0
-                  ? 'Belum diisi'
-                  : summary.netWorth >= 0
-                    ? 'Positif'
-                    : 'Defisit'}
-              </span>
-            </div>
-          </div>
-
-          <p
-            className={[
-              'mt-1 text-[28px] font-bold tracking-tight tabular-nums',
-              summary.totalAssets === 0 && summary.totalDebt === 0
-                ? 'text-text-primary'
-                : summary.netWorth > 0
-                  ? 'text-status-safe'
-                  : summary.netWorth < 0
-                    ? 'text-status-danger'
-                    : 'text-text-primary',
-            ].join(' ')}
-          >
-            {privacyMasked ? 'Rp •••••' : formatSignedRupiah(summary.netWorth)}
-          </p>
-
-          {previousMonthNetWorth !== null && (
-            <p className="mt-1 text-xs font-medium text-text-secondary tabular-nums">
-              {privacyMasked
-                ? 'Perubahan bulan lalu: Rp •••••'
-                : (() => {
-                    const delta = summary.netWorth - previousMonthNetWorth;
-                    const prefix = delta > 0 ? '+' : delta < 0 ? '-' : '';
-                    return `${prefix}Rp ${formatRupiah(Math.abs(delta))} dibanding bulan lalu`;
-                  })()}
-            </p>
-          )}
-
-          <dl className="mt-3 grid grid-cols-2 gap-3 border-t border-border pt-3">
-            <div>
-              <dt className="text-xs text-text-secondary">Total Aset</dt>
-              <dd className="mt-0.5 text-sm font-bold text-text-primary tabular-nums">
-                {privacyMasked
-                  ? 'Rp •••••'
-                  : `Rp ${formatRupiah(summary.totalAssets)}`}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-xs text-text-secondary">Total Utang</dt>
-              <dd className="mt-0.5 text-sm font-bold text-text-primary tabular-nums">
-                {privacyMasked
-                  ? 'Rp •••••'
-                  : `Rp ${formatRupiah(summary.totalDebt)}`}
-              </dd>
-            </div>
-          </dl>
-
-          {netWorthHistory.length >= 2 && (() => {
-            const values = netWorthHistory.map((p) => p.netWorth);
-            const minVal = Math.min(...values);
-            const maxVal = Math.max(...values);
-            const span = Math.max(1, maxVal - minVal);
-            const width = 280;
-            const height = 56;
-            const padX = 8;
-            const padY = 8;
-            const points = netWorthHistory.map((pt, idx) => {
-              const x =
-                padX +
-                (idx / Math.max(1, netWorthHistory.length - 1)) *
-                  (width - padX * 2);
-              const y =
-                height -
-                padY -
-                ((pt.netWorth - minVal) / span) * (height - padY * 2);
-              return `${x.toFixed(1)},${y.toFixed(1)}`;
-            });
-
-            return (
-              <div className="mt-3 border-t border-border pt-3">
-                <div className="flex items-center justify-between text-[11px] text-text-secondary">
-                  <span className="font-semibold">
-                    Tren {netWorthHistory.length} bulan terakhir
-                  </span>
-                  <span>
-                    {netWorthHistory[0].label} –{' '}
-                    {netWorthHistory[netWorthHistory.length - 1].label}
-                  </span>
-                </div>
-                <svg
-                  role="img"
-                  aria-label="Grafik tren kekayaan bersih"
-                  viewBox={`0 0 ${width} ${height}`}
-                  className="mt-1.5 h-14 w-full overflow-visible"
-                >
-                  <polyline
-                    fill="none"
-                    stroke="#2563EB"
-                    strokeWidth="2.5"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    points={points.join(' ')}
-                  />
-                </svg>
-              </div>
-            );
-          })()}
-
-          {isActiveMonth && wallets.length > 0 && (
-            <div className="mt-3 border-t border-border pt-3">
-              <button
-                type="button"
-                onClick={() => setAdjustingWallet(wallets[0])}
-                className="inline-flex min-h-[44px] w-full items-center justify-center rounded-[var(--radius-control)] border border-border bg-canvas px-3 text-xs font-semibold text-text-primary transition-colors hover:border-accent/40 hover:text-accent"
-              >
-                Update Cepat Saldo Dompet
-              </button>
-            </div>
-          )}
-        </section>
 
         {/* Status / Conflict / Error Banners */}
         {statusNotice && (
@@ -965,7 +1018,7 @@ export function NeracaView({
             </p>
           </section>
         ) : (
-          <div className="space-y-3">
+          <div className="overflow-hidden rounded-[20px] border border-border bg-surface divide-y divide-border">
             {categories.map((cat) => {
               const catEntries = entriesByCategory.get(cat.id) ?? [];
               const catTotal = categoryTotals.get(cat.id) ?? 0;
@@ -975,32 +1028,39 @@ export function NeracaView({
               ).length;
               const activeWalletCount =
                 isLiquidGroup && isActiveMonth ? wallets.length : 0;
+              const barColor = getGroupBarColor(cat.groupKey);
 
               return (
                 <section
                   key={cat.id}
                   aria-label={cat.groupLabel}
-                  className="overflow-hidden rounded-[var(--radius-card)] border border-border bg-surface"
                 >
                   <button
                     type="button"
                     onClick={() => setSelectedCategoryId(cat.id)}
-                    className="flex min-h-[60px] w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-canvas"
+                    className="flex min-h-[64px] w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-canvas/70"
                   >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <h2 className="truncate text-sm font-semibold text-text-primary">
-                          {cat.groupLabel}
-                        </h2>
-                        <span className="shrink-0 text-xs font-medium text-text-secondary">
-                          ({filledCount + activeWalletCount > 0
-                            ? `${filledCount + activeWalletCount} terisi`
-                            : `${catEntries.length + activeWalletCount} pos`})
-                        </span>
+                    <div className="flex min-w-0 flex-1 items-center gap-3">
+                      <span
+                        aria-hidden="true"
+                        className="h-8 w-1 shrink-0 rounded-full"
+                        style={{ backgroundColor: barColor }}
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5">
+                          <h2 className="truncate text-sm font-bold text-text-primary">
+                            {cat.groupLabel}
+                          </h2>
+                          <span className="shrink-0 text-xs text-text-secondary">
+                            ({filledCount + activeWalletCount > 0
+                              ? `${filledCount + activeWalletCount} terisi`
+                              : `${catEntries.length + activeWalletCount} pos`})
+                          </span>
+                        </div>
+                        <p className="mt-0.5 text-xs text-text-secondary">
+                          {getClassificationLabel(cat)}
+                        </p>
                       </div>
-                      <p className="mt-0.5 text-xs text-text-secondary">
-                        {getClassificationLabel(cat)}
-                      </p>
                     </div>
 
                     <div className="flex shrink-0 items-center gap-2">
@@ -1018,6 +1078,16 @@ export function NeracaView({
               );
             })}
           </div>
+        )}
+
+        {isActiveMonth && wallets.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setAdjustingWallet(wallets[0])}
+            className="inline-flex min-h-[48px] w-full items-center justify-center rounded-full bg-accent px-5 text-sm font-semibold text-white transition-colors hover:bg-[#1E338C]"
+          >
+            Update Cepat Saldo Dompet
+          </button>
         )}
           </>
         )}

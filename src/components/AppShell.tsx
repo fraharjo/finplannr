@@ -24,7 +24,7 @@ export function AppShell({
       <header className="border-b border-border bg-surface">
         <div className="mx-auto flex max-w-md items-center justify-between gap-3 px-4 py-3">
           <div className="min-w-0">
-            <h1 className="truncate text-xl font-bold tracking-[-0.015em] text-text-primary">
+            <h1 className="truncate text-[22px] font-bold tracking-[-0.015em] text-text-primary">
               {title}
             </h1>
             {subtitle && (

@@ -303,7 +303,7 @@ describe('CashflowView & AddEntrySheet', () => {
       />,
     );
 
-    expect(screen.getByText('Belum diisi')).toBeTruthy();
+    expect(screen.getAllByText('Belum diisi').length).toBeGreaterThanOrEqual(1);
     expect(screen.queryByText('Surplus')).toBeNull();
   });
 

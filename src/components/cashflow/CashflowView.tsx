@@ -94,6 +94,22 @@ function formatSignedRupiah(amount: number): string {
   return `Rp ${formatRupiah(amount)}`;
 }
 
+function getCashflowBarColor(groupKey: string, subtotal: number): string {
+  if (subtotal <= 0) return '#D5D8EA';
+  switch (groupKey) {
+    case 'income':
+      return '#3FBF8F';
+    case 'savings':
+      return '#4A63D8';
+    case 'household':
+      return '#9AA8EE';
+    case 'debt_installment':
+      return '#FF9D8A';
+    default:
+      return '#4A63D8';
+  }
+}
+
 export function CashflowView({
   householdName,
   snapshotId,
@@ -1246,16 +1262,16 @@ export function CashflowView({
           />
         ) : (
           <>
-        {/* Primary Focal Summary Card */}
+        {/* Navy Hero Card: Sisa Cashflow + Segmented Allocation Bar */}
         <section
           aria-label="Ringkasan cashflow"
-          className="rounded-[var(--radius-card)] border border-border bg-surface p-4"
+          className="rounded-[22px] bg-[#16205A] p-5 text-white shadow-sm"
         >
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium text-text-secondary">
+            <span className="text-xs text-white/75">
               {activePeriod === 'monthly'
-                ? `Sisa Cashflow (${formatIndonesianMonthYear(year, month)})`
-                : `Sisa Cashflow Tahunan (${year})`}
+                ? `Sisa bulan ini (${formatIndonesianMonthYear(year, month)})`
+                : `Sisa tahun ini (${year})`}
             </span>
             <div className="flex items-center gap-1.5">
               <button
@@ -1264,18 +1280,18 @@ export function CashflowView({
                 aria-label={
                   privacyMasked ? 'Tampilkan nominal' : 'Sembunyikan nominal'
                 }
-                className="inline-flex min-h-[32px] items-center rounded-full border border-border bg-canvas px-2.5 text-[11px] font-semibold text-text-secondary hover:text-text-primary"
+                className="inline-flex min-h-[32px] items-center rounded-full border border-white/25 px-2.5 text-[11px] font-semibold text-white/90 hover:bg-white/10"
               >
                 {privacyMasked ? 'Tampilkan' : 'Sembunyikan'}
               </button>
               <span
                 className={[
-                  'rounded-full px-2.5 py-0.5 text-xs font-semibold',
+                  'rounded-full px-2.5 py-0.5 text-[11px] font-semibold',
                   summary.isEmpty
-                    ? 'border border-border bg-canvas text-text-secondary'
+                    ? 'border border-white/25 bg-white/10 text-white/90'
                     : summary.remaining >= 0
-                      ? 'bg-[#ECFDF5] text-[#065F46]'
-                      : 'bg-[#FEF2F2] text-[#991B1B]',
+                      ? 'bg-[#7EE2B8]/20 text-[#7EE2B8]'
+                      : 'bg-[#FF9D8A]/20 text-[#FF9D8A]',
                 ].join(' ')}
               >
                 {summary.isEmpty
@@ -1289,37 +1305,113 @@ export function CashflowView({
 
           <p
             className={[
-              'mt-1.5 text-[28px] leading-tight font-bold tracking-tight tabular-nums',
+              'mt-1.5 text-[34px] leading-none font-extrabold tracking-tight tabular-nums sm:text-[42px]',
               summary.isEmpty
-                ? 'text-text-primary'
+                ? 'text-white'
                 : summary.remaining >= 0
-                  ? 'text-status-safe'
-                  : 'text-status-danger',
+                  ? 'text-[#7EE2B8]'
+                  : 'text-[#FF9D8A]',
             ].join(' ')}
           >
             {privacyMasked ? 'Rp •••••' : formatSignedRupiah(summary.remaining)}
           </p>
 
-          <dl className="mt-4 grid grid-cols-3 gap-2 border-t border-border pt-3">
+          <p className="mt-1.5 text-xs text-white/75 tabular-nums">
+            dari pemasukan{' '}
+            {privacyMasked
+              ? 'Rp •••••'
+              : `Rp ${formatRupiah(summary.totalIncome)}`}
+          </p>
+
+          {activePeriod === 'monthly' && summary.totalIncome > 0 && (() => {
+            const debtTotal = periodCategories
+              .filter((c) => c.groupKey === 'debt_installment')
+              .reduce((s, c) => s + (categoryTotals.get(c.id) ?? 0), 0);
+            const nonDebtExpense = Math.max(0, summary.totalExpense - debtTotal);
+            const remainingPositive = Math.max(0, summary.remaining);
+
+            const rumahPct = Math.round(
+              (nonDebtExpense / summary.totalIncome) * 100,
+            );
+            const cicilanPct = Math.round(
+              (debtTotal / summary.totalIncome) * 100,
+            );
+            const nabungPct = Math.round(
+              (summary.totalSavings / summary.totalIncome) * 100,
+            );
+            const sisaPct = Math.round(
+              (remainingPositive / summary.totalIncome) * 100,
+            );
+
+            return (
+              <div className="mt-4">
+                <div
+                  aria-hidden="true"
+                  className="flex h-2.5 w-full gap-0.5 overflow-hidden rounded-full bg-white/15"
+                >
+                  {nonDebtExpense > 0 && (
+                    <div
+                      style={{
+                        width: `${(nonDebtExpense / summary.totalIncome) * 100}%`,
+                        backgroundColor: '#9AA8EE',
+                      }}
+                    />
+                  )}
+                  {debtTotal > 0 && (
+                    <div
+                      style={{
+                        width: `${(debtTotal / summary.totalIncome) * 100}%`,
+                        backgroundColor: '#FF9D8A',
+                      }}
+                    />
+                  )}
+                  {summary.totalSavings > 0 && (
+                    <div
+                      style={{
+                        width: `${(summary.totalSavings / summary.totalIncome) * 100}%`,
+                        backgroundColor: '#4A63D8',
+                      }}
+                    />
+                  )}
+                  {remainingPositive > 0 && (
+                    <div
+                      style={{
+                        width: `${(remainingPositive / summary.totalIncome) * 100}%`,
+                        backgroundColor: '#3FBF8F',
+                      }}
+                    />
+                  )}
+                </div>
+                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-white/80 tabular-nums">
+                  {rumahPct > 0 && <span>Pengeluaran {rumahPct}%</span>}
+                  {cicilanPct > 0 && <span>Cicilan {cicilanPct}%</span>}
+                  {nabungPct > 0 && <span>Nabung {nabungPct}%</span>}
+                  {sisaPct > 0 && <span>Sisa {sisaPct}%</span>}
+                </div>
+              </div>
+            );
+          })()}
+
+          <dl className="mt-4 grid grid-cols-3 gap-2 border-t border-white/15 pt-3">
             <div>
-              <dt className="text-[11px] text-text-secondary">Pemasukan</dt>
-              <dd className="mt-0.5 text-xs font-semibold text-text-primary tabular-nums sm:text-sm">
+              <dt className="text-[11px] text-white/70">Pemasukan</dt>
+              <dd className="mt-0.5 text-xs font-bold text-white tabular-nums sm:text-sm">
                 {privacyMasked
                   ? 'Rp •••••'
                   : `Rp ${formatRupiah(summary.totalIncome)}`}
               </dd>
             </div>
             <div>
-              <dt className="text-[11px] text-text-secondary">Pengeluaran</dt>
-              <dd className="mt-0.5 text-xs font-semibold text-text-primary tabular-nums sm:text-sm">
+              <dt className="text-[11px] text-white/70">Pengeluaran</dt>
+              <dd className="mt-0.5 text-xs font-bold text-white tabular-nums sm:text-sm">
                 {privacyMasked
                   ? 'Rp •••••'
                   : `Rp ${formatRupiah(summary.totalExpense)}`}
               </dd>
             </div>
             <div>
-              <dt className="text-[11px] text-text-secondary">Tabungan</dt>
-              <dd className="mt-0.5 text-xs font-semibold text-text-primary tabular-nums sm:text-sm">
+              <dt className="text-[11px] text-white/70">Tabungan</dt>
+              <dd className="mt-0.5 text-xs font-bold text-white tabular-nums sm:text-sm">
                 {privacyMasked
                   ? 'Rp •••••'
                   : `Rp ${formatRupiah(summary.totalSavings)}`}
@@ -1327,72 +1419,36 @@ export function CashflowView({
             </div>
           </dl>
 
-          {activePeriod === 'monthly' && (
-            <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border pt-3">
-              <button
-                type="button"
-                disabled={!hasCopyablePrevMonth || isCopyingPrev}
-                onClick={() => void handleCopyPreviousMonth(false)}
-                className="inline-flex min-h-[40px] items-center rounded-[var(--radius-control)] border border-border bg-canvas px-3 text-xs font-semibold text-text-primary transition-colors hover:border-accent/40 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {isCopyingPrev ? 'Menyalin...' : 'Salin dari bulan lalu'}
-              </button>
-
-              {summary.totalIncome > 0 && summary.totalExpense === 0 && (() => {
-                const householdCat = periodCategories.find(
-                  (c) => c.groupKey === 'household',
-                );
-                if (!householdCat) return null;
-                return (
-                  <button
-                    type="button"
-                    onClick={() => setSelectedCategoryId(householdCat.id)}
-                    className="inline-flex min-h-[40px] items-center rounded-[var(--radius-control)] bg-accent px-3 text-xs font-semibold text-white transition-colors hover:bg-[#1E3A8A]"
-                  >
-                    Lanjut isi pengeluaran pokok
-                  </button>
-                );
-              })()}
-            </div>
-          )}
-
-          {confirmCopyOverwrite && (
-            <div className="mt-3 rounded-[var(--radius-control)] border border-status-warn/40 bg-[#FFFBEB] p-3 text-xs">
-              <p className="font-semibold text-[#92400E]">
-                Bulan ini sudah ada isinya. Yakin mau salin &amp; timpa dari bulan
-                lalu?
-              </p>
-              <div className="mt-2 flex gap-2">
+          {activePeriod === 'monthly' &&
+            summary.totalIncome > 0 &&
+            summary.totalExpense === 0 && (() => {
+              const householdCat = periodCategories.find(
+                (c) => c.groupKey === 'household',
+              );
+              if (!householdCat) return null;
+              return (
                 <button
                   type="button"
-                  onClick={() => void handleCopyPreviousMonth(true)}
-                  className="inline-flex min-h-[36px] items-center rounded-[var(--radius-control)] bg-accent px-3 font-semibold text-white"
+                  onClick={() => setSelectedCategoryId(householdCat.id)}
+                  className="mt-3 inline-flex min-h-[40px] w-full items-center justify-center rounded-full bg-[#7EE2B8] px-4 text-xs font-bold text-[#16205A] transition-colors hover:bg-[#6ad4a7]"
                 >
-                  Ya, Salin
+                  Lanjut isi pengeluaran pokok
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setConfirmCopyOverwrite(false)}
-                  className="inline-flex min-h-[36px] items-center rounded-[var(--radius-control)] border border-border bg-surface px-3 font-semibold text-text-secondary"
-                >
-                  Batal
-                </button>
-              </div>
-            </div>
-          )}
+              );
+            })()}
 
           {spendingPace && (
-            <div className="mt-3 border-t border-border pt-3">
+            <div className="mt-3 border-t border-white/15 pt-3">
               <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="font-medium text-text-secondary">
+                <span className="font-medium text-white/75">
                   Laju pengeluaran bulan ini
                 </span>
                 <span
                   className={[
                     'font-semibold tabular-nums',
                     spendingPace.isOverPace
-                      ? 'text-[#92400E]'
-                      : 'text-[#065F46]',
+                      ? 'text-[#FF9D8A]'
+                      : 'text-[#7EE2B8]',
                   ].join(' ')}
                 >
                   {spendingPace.spendPct}% terpakai · sisa {spendingPace.daysRemaining} hari
@@ -1400,17 +1456,19 @@ export function CashflowView({
               </div>
               <div
                 aria-hidden="true"
-                className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-canvas"
+                className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-white/15"
               >
                 <div
-                  className={[
-                    'h-full rounded-full transition-all',
-                    spendingPace.isOverPace ? 'bg-status-warn' : 'bg-accent',
-                  ].join(' ')}
-                  style={{ width: `${spendingPace.barWidthPct}%` }}
+                  className="h-full rounded-full transition-all"
+                  style={{
+                    width: `${spendingPace.barWidthPct}%`,
+                    backgroundColor: spendingPace.isOverPace
+                      ? '#FF9D8A'
+                      : '#7EE2B8',
+                  }}
                 />
               </div>
-              <p className="mt-1 text-[11px] text-text-secondary tabular-nums">
+              <p className="mt-1 text-[11px] text-white/70 tabular-nums">
                 Realisasi Rp {formatRupiah(actualMonthlyExpenseTotal)} dari rencana Rp{' '}
                 {formatRupiah(summary.plannedMonthlyExpense)}
               </p>
@@ -1418,9 +1476,8 @@ export function CashflowView({
           )}
 
           {summary.totalIncome === 0 && summary.totalOutflow === 0 && (
-            <p className="mt-3 text-xs leading-relaxed text-text-secondary">
-              Isi nominal pada pos di bawah. Perubahan tersimpan otomatis setiap
-              kali Anda selesai mengetik.
+            <p className="mt-3 text-xs leading-relaxed text-white/75">
+              Tap kategori di bawah untuk mulai mengisi pos bulanan kamu.
             </p>
           )}
         </section>
@@ -1437,7 +1494,13 @@ export function CashflowView({
             </p>
           </section>
         ) : (
-          <div className="space-y-3">
+          <div
+            className={
+              activePeriod === 'monthly'
+                ? 'overflow-hidden rounded-[20px] border border-border bg-surface divide-y divide-border'
+                : 'space-y-3'
+            }
+          >
             {visibleCategories.map((category) => {
               const isExpanded = Boolean(expandedGroups[category.id]);
               const catEntries = entriesByCategory.get(category.id) ?? [];
@@ -1446,50 +1509,52 @@ export function CashflowView({
                 summary.totalIncome > 0
                   ? Math.round((subtotal / summary.totalIncome) * 100)
                   : null;
-              const filledCount = catEntries.filter(
-                (item) => (draftAmounts[item.id] ?? item.amount) > 0,
-              ).length;
+              const barColor = getCashflowBarColor(category.groupKey, subtotal);
 
               if (activePeriod === 'monthly') {
                 return (
                   <section
                     key={category.id}
                     aria-labelledby={`group-heading-${category.id}`}
-                    className="overflow-hidden rounded-[var(--radius-card)] border border-border bg-surface"
                   >
                     <div className="flex items-center gap-1 pr-2">
                       <button
                         type="button"
                         onClick={() => setSelectedCategoryId(category.id)}
-                        className="flex min-h-[60px] min-w-0 flex-1 items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-canvas/70"
+                        className="flex min-h-[64px] min-w-0 flex-1 items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-canvas/70"
                       >
-                        <div className="min-w-0">
-                          <h2
-                            id={`group-heading-${category.id}`}
-                            className="truncate text-sm font-semibold text-text-primary"
-                          >
-                            {category.groupLabel}
-                          </h2>
-                          <p className="mt-0.5 text-xs text-text-secondary tabular-nums">
-                            {filledCount > 0
-                              ? `${filledCount} pos terisi`
-                              : `${catEntries.length} pos`}
-                          </p>
+                        <div className="flex min-w-0 items-center gap-3">
+                          <span
+                            aria-hidden="true"
+                            className="h-8 w-1 shrink-0 rounded-full"
+                            style={{ backgroundColor: barColor }}
+                          />
+                          <div className="min-w-0">
+                            <h2
+                              id={`group-heading-${category.id}`}
+                              className="truncate text-sm font-bold text-text-primary"
+                            >
+                              {category.groupLabel}
+                            </h2>
+                            <p className="mt-0.5 text-xs text-text-secondary tabular-nums">
+                              {subtotal === 0
+                                ? 'Belum diisi'
+                                : pctOfIncome !== null &&
+                                    category.groupKey !== 'income'
+                                  ? `${pctOfIncome}% dari pemasukan`
+                                  : `${catEntries.length} pos`}
+                            </p>
+                          </div>
                         </div>
 
                         <div className="flex shrink-0 items-center gap-2 text-right">
-                          <div>
-                            <p className="text-sm font-bold text-text-primary tabular-nums">
-                              {privacyMasked
-                                ? 'Rp •••••'
+                          <p className="text-sm font-bold text-text-primary tabular-nums">
+                            {privacyMasked
+                              ? 'Rp •••••'
+                              : subtotal === 0
+                                ? 'Isi'
                                 : `Rp ${formatRupiah(subtotal)}`}
-                            </p>
-                            {pctOfIncome !== null && subtotal > 0 && (
-                              <p className="text-[11px] font-medium text-text-secondary tabular-nums">
-                                {pctOfIncome}% dari pemasukan
-                              </p>
-                            )}
-                          </div>
+                          </p>
                           <span aria-hidden="true" className="text-text-secondary">
                             ›
                           </span>
@@ -1750,6 +1815,44 @@ export function CashflowView({
                 </section>
               );
             })}
+          </div>
+        )}
+
+        {activePeriod === 'monthly' && (
+          <div className="space-y-3">
+            {confirmCopyOverwrite && (
+              <div className="rounded-[var(--radius-card)] border border-status-warn/40 bg-[#FFFBEB] p-3.5 text-xs">
+                <p className="font-semibold text-[#92400E]">
+                  Bulan ini sudah ada isinya. Yakin mau salin &amp; timpa dari
+                  bulan lalu?
+                </p>
+                <div className="mt-2.5 flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyPreviousMonth(true)}
+                    className="inline-flex min-h-[40px] items-center rounded-full bg-accent px-4 font-semibold text-white"
+                  >
+                    Ya, Salin
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmCopyOverwrite(false)}
+                    className="inline-flex min-h-[40px] items-center rounded-full border border-border bg-surface px-4 font-semibold text-text-secondary"
+                  >
+                    Batal
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <button
+              type="button"
+              disabled={!hasCopyablePrevMonth || isCopyingPrev}
+              onClick={() => void handleCopyPreviousMonth(false)}
+              className="inline-flex min-h-[48px] w-full items-center justify-center rounded-full bg-accent px-5 text-sm font-semibold text-white transition-colors hover:bg-[#1E338C] disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {isCopyingPrev ? 'Menyalin...' : 'Salin dari bulan lalu'}
+            </button>
           </div>
         )}
           </>
