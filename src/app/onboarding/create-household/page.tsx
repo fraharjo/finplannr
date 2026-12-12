@@ -1,13 +1,13 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
-import { CreateHouseholdForm } from '@/components/onboarding/CreateHouseholdForm';
+import { GuidedOnboardingFlow } from '@/components/onboarding/GuidedOnboardingFlow';
 import { signOutAction } from '@/lib/actions/household';
 import { createClient } from '@/lib/supabase/server';
 
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: 'Buat Rumah Tangga | FinPlannr',
+  title: 'Siapkan Ruang Kerja | FinPlannr',
 };
 
 export default async function CreateHouseholdPage() {
@@ -55,19 +55,7 @@ export default async function CreateHouseholdPage() {
 
       <main className="mx-auto max-w-md px-4 py-6">
         <section className="rounded-[var(--radius-card)] border border-border bg-surface p-6">
-          <p className="text-xs font-medium text-text-secondary">
-            Masuk sebagai {userLabel}
-          </p>
-          <h1 className="mt-1.5 text-xl font-bold tracking-[-0.015em] text-text-primary">
-            Buat rumah tangga baru
-          </h1>
-          <p className="mt-2 text-sm leading-relaxed text-text-secondary">
-            Semua pos Cashflow dan Neraca standar akan langsung disiapkan untuk
-            rumah tangga Anda. Setelah selesai, Anda dapat mengundang pasangan
-            dari menu Keluarga.
-          </p>
-
-          <CreateHouseholdForm />
+          <GuidedOnboardingFlow userLabel={userLabel} />
         </section>
 
         <section className="mt-4 rounded-[var(--radius-card)] border border-border bg-surface p-4">
