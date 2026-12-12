@@ -23,8 +23,8 @@ describe('CatMascot', () => {
     for (const state of states) {
       const { unmount } = render(<CatMascot state={state} />);
       const img = screen.getByRole('img');
-      expect(img.getAttribute('src')).toMatch(/^\/mascot\/.+\.webp$/);
-      expect(img.getAttribute('alt')).toBeTruthy();
+      expect(img.tagName.toLowerCase()).toBe('svg');
+      expect(img.getAttribute('aria-label')).toBeTruthy();
       unmount();
     }
   });

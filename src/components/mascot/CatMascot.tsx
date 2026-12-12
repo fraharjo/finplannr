@@ -28,35 +28,6 @@ interface CatMascotProps {
   className?: string;
 }
 
-const WALK_FRAMES = [
-  '/mascot/walk-1.webp',
-  '/mascot/walk-2.webp',
-  '/mascot/walk-3.webp',
-  '/mascot/walk-4.webp',
-  '/mascot/walk-5.webp',
-] as const;
-
-const STRETCH_FRAMES = [
-  '/mascot/stretch-1.webp',
-  '/mascot/stretch-2.webp',
-  '/mascot/stretch-3.webp',
-] as const;
-
-const SPRITE_DIMENSIONS: Record<string, { width: number; height: number }> = {
-  '/mascot/greeting.webp': { width: 254, height: 369 },
-  '/mascot/lounge.webp': { width: 352, height: 211 },
-  '/mascot/sleep.webp': { width: 308, height: 198 },
-  '/mascot/yawn.webp': { width: 276, height: 343 },
-  '/mascot/walk-1.webp': { width: 204, height: 200 },
-  '/mascot/walk-2.webp': { width: 204, height: 200 },
-  '/mascot/walk-3.webp': { width: 204, height: 200 },
-  '/mascot/walk-4.webp': { width: 204, height: 200 },
-  '/mascot/walk-5.webp': { width: 204, height: 200 },
-  '/mascot/stretch-1.webp': { width: 356, height: 364 },
-  '/mascot/stretch-2.webp': { width: 356, height: 364 },
-  '/mascot/stretch-3.webp': { width: 356, height: 364 },
-};
-
 const STATE_ALT: Record<CatMascotState, string> = {
   greeting: 'Maskot kucing FinPlannr menyapa ramah',
   walking: 'Maskot kucing FinPlannr berjalan menyiapkan ruang kerja',
@@ -74,9 +45,9 @@ const POKE_LINES = [
 ] as const;
 
 const SIZE_CLASSES: Record<CatMascotSize, string> = {
-  sm: 'h-20',
-  md: 'h-28',
-  lg: 'h-36',
+  sm: 'h-20 w-20',
+  md: 'h-28 w-28',
+  lg: 'h-36 w-36',
 };
 
 const AUTONOMOUS_SEQUENCE: ReadonlyArray<{
@@ -91,7 +62,79 @@ const AUTONOMOUS_SEQUENCE: ReadonlyArray<{
   { state: 'sleeping', durationMs: 4800 },
 ];
 
-let spritesPreloaded = false;
+interface RigPose {
+  body: string;
+  head: string;
+  tail: string;
+  frontLeft: string;
+  frontRight: string;
+  backLeft: string;
+  backRight: string;
+  shadowScale: string;
+}
+
+const RIG_POSES: Record<CatMascotState, RigPose> = {
+  greeting: {
+    body: 'translate(0px, 0px) rotate(0deg)',
+    head: 'translate(0px, 0px) rotate(-3deg)',
+    tail: 'translate(0px, 0px) rotate(-4deg)',
+    frontLeft: 'translate(0px, 0px) rotate(0deg)',
+    frontRight: 'translate(2px, -14px) rotate(-42deg)',
+    backLeft: 'translate(0px, 0px) rotate(0deg)',
+    backRight: 'translate(0px, 0px) rotate(0deg)',
+    shadowScale: 'scale(1, 1)',
+  },
+  walking: {
+    body: 'translate(0px, 2px) rotate(4deg)',
+    head: 'translate(4px, 2px) rotate(3deg)',
+    tail: 'translate(-2px, -2px) rotate(12deg)',
+    frontLeft: 'translate(0px, 0px) rotate(0deg)',
+    frontRight: 'translate(0px, 0px) rotate(0deg)',
+    backLeft: 'translate(0px, 0px) rotate(0deg)',
+    backRight: 'translate(0px, 0px) rotate(0deg)',
+    shadowScale: 'scale(1.06, 1)',
+  },
+  stretching: {
+    body: 'translate(0px, 8px) rotate(12deg) scale(1.05, 0.94)',
+    head: 'translate(7px, 12px) rotate(-8deg)',
+    tail: 'translate(-4px, -6px) rotate(28deg)',
+    frontLeft: 'translate(10px, 6px) rotate(-38deg)',
+    frontRight: 'translate(14px, 6px) rotate(-42deg)',
+    backLeft: 'translate(-8px, 2px) rotate(16deg)',
+    backRight: 'translate(-4px, 2px) rotate(12deg)',
+    shadowScale: 'scale(1.18, 0.95)',
+  },
+  yawning: {
+    body: 'translate(0px, 4px) rotate(-2deg)',
+    head: 'translate(-2px, -2px) rotate(-10deg)',
+    tail: 'translate(0px, 2px) rotate(4deg)',
+    frontLeft: 'translate(0px, 2px) rotate(4deg)',
+    frontRight: 'translate(0px, 2px) rotate(-4deg)',
+    backLeft: 'translate(0px, 2px) rotate(0deg)',
+    backRight: 'translate(0px, 2px) rotate(0deg)',
+    shadowScale: 'scale(1.02, 1)',
+  },
+  lounging: {
+    body: 'translate(0px, 16px) rotate(-4deg) scale(1.08, 0.9)',
+    head: 'translate(2px, 15px) rotate(4deg)',
+    tail: 'translate(-4px, 12px) rotate(-14deg)',
+    frontLeft: 'translate(6px, 14px) rotate(-32deg)',
+    frontRight: 'translate(10px, 14px) rotate(-28deg)',
+    backLeft: 'translate(-8px, 10px) rotate(34deg)',
+    backRight: 'translate(-4px, 10px) rotate(28deg)',
+    shadowScale: 'scale(1.24, 1)',
+  },
+  sleeping: {
+    body: 'translate(0px, 21px) rotate(2deg) scale(1.1, 0.85)',
+    head: 'translate(6px, 24px) rotate(11deg)',
+    tail: 'translate(2px, 18px) rotate(-24deg)',
+    frontLeft: 'translate(6px, 18px) rotate(-42deg)',
+    frontRight: 'translate(8px, 18px) rotate(-38deg)',
+    backLeft: 'translate(-6px, 16px) rotate(36deg)',
+    backRight: 'translate(-3px, 16px) rotate(32deg)',
+    shadowScale: 'scale(1.26, 1)',
+  },
+};
 
 function prefersReducedMotion(): boolean {
   return (
@@ -116,26 +159,9 @@ function getIdleMotionClass(state: CatMascotState): string {
   }
 }
 
-function getStaticSrc(state: CatMascotState): string {
-  switch (state) {
-    case 'greeting':
-      return '/mascot/greeting.webp';
-    case 'walking':
-      return WALK_FRAMES[0];
-    case 'stretching':
-      return STRETCH_FRAMES[0];
-    case 'yawning':
-      return '/mascot/yawn.webp';
-    case 'lounging':
-      return '/mascot/lounge.webp';
-    case 'sleeping':
-      return '/mascot/sleep.webp';
-  }
-}
-
 /**
- * Animated orange cat mascot backed by sliced transparent sprite assets.
- * Supports 6 emotional/activity states and respects prefers-reduced-motion.
+ * Smooth 60fps rigged SVG orange tabby mascot with a blue bow tie.
+ * Interpolates limb, head, and tail transforms across 6 states without slide-style snapping.
  */
 export function CatMascot({
   state,
@@ -143,11 +169,9 @@ export function CatMascot({
   interactive = false,
   floating = false,
   autonomous = false,
-  priority = false,
   onInteract,
   className = '',
 }: CatMascotProps) {
-  const [frameIndex, setFrameIndex] = useState(0);
   const [autoIndex, setAutoIndex] = useState(0);
   const [pokeCount, setPokeCount] = useState(0);
   const [showBubble, setShowBubble] = useState(false);
@@ -175,17 +199,6 @@ export function CatMascot({
     : state;
 
   useEffect(() => {
-    if (spritesPreloaded || typeof window === 'undefined' || typeof Image === 'undefined') {
-      return;
-    }
-    spritesPreloaded = true;
-    for (const url of Object.keys(SPRITE_DIMENSIONS)) {
-      const img = new Image();
-      img.src = url;
-    }
-  }, []);
-
-  useEffect(() => {
     if (!autonomous || isDragging || prefersReducedMotion()) {
       return;
     }
@@ -199,23 +212,6 @@ export function CatMascot({
   }, [autonomous, autoIndex, isDragging]);
 
   useEffect(() => {
-    if (activeState !== 'walking' && activeState !== 'stretching') {
-      return;
-    }
-
-    if (prefersReducedMotion()) {
-      return;
-    }
-
-    const intervalMs = activeState === 'walking' ? 140 : 480;
-    const timer = window.setInterval(() => {
-      setFrameIndex((prev) => prev + 1);
-    }, intervalMs);
-
-    return () => window.clearInterval(timer);
-  }, [activeState]);
-
-  useEffect(() => {
     if (!showBubble) return;
     const timer = window.setTimeout(() => {
       setShowBubble(false);
@@ -223,14 +219,6 @@ export function CatMascot({
     return () => window.clearTimeout(timer);
   }, [showBubble, pokeCount]);
 
-  let src = getStaticSrc(activeState);
-  if (activeState === 'walking') {
-    src = WALK_FRAMES[frameIndex % WALK_FRAMES.length];
-  } else if (activeState === 'stretching') {
-    src = STRETCH_FRAMES[frameIndex % STRETCH_FRAMES.length];
-  }
-
-  const dims = SPRITE_DIMENSIONS[src] ?? { width: 254, height: 323 };
   const bubbleText =
     POKE_LINES[(Math.max(1, pokeCount) - 1) % POKE_LINES.length];
 
@@ -313,10 +301,17 @@ export function CatMascot({
     setIsDragging(false);
   };
 
+  const pose = RIG_POSES[activeState];
+  const isWalking = activeState === 'walking';
+  const isGreeting = activeState === 'greeting';
+  const isYawning = activeState === 'yawning';
+  const isSleeping = activeState === 'sleeping';
+  const eyesClosed = isYawning || isSleeping;
+
   const motionClass =
     pokeCount > 0 && showBubble ? 'cat-pop' : getIdleMotionClass(activeState);
 
-  const imgElement = (
+  const mascotSvg = (
     <div
       data-mascot-state={activeState}
       className={[
@@ -332,16 +327,378 @@ export function CatMascot({
         .filter(Boolean)
         .join(' ')}
     >
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src={src}
-        alt={STATE_ALT[activeState]}
-        width={dims.width}
-        height={dims.height}
-        fetchPriority={priority ? 'high' : undefined}
-        className="h-full w-auto object-contain select-none"
-        draggable={false}
-      />
+      <svg
+        role="img"
+        aria-label={STATE_ALT[activeState]}
+        viewBox="0 0 160 160"
+        className="h-full w-full select-none overflow-visible"
+      >
+        {/* Ground shadow */}
+        <ellipse
+          cx="80"
+          cy="144"
+          rx="42"
+          ry="7"
+          fill="#0F172A"
+          opacity="0.12"
+          className="cat-rig-part"
+          style={{
+            transformBox: 'fill-box',
+            transformOrigin: 'center',
+            transform: pose.shadowScale,
+          }}
+        />
+
+        {/* Whole rig (bobs during walking) */}
+        <g className={isWalking ? 'cat-walk-bob' : undefined}>
+          {/* Tail */}
+          <g
+            className="cat-rig-part"
+            style={{
+              transformBox: 'fill-box',
+              transformOrigin: '15% 85%',
+              transform: pose.tail,
+            }}
+          >
+            <g className={isSleeping ? undefined : 'cat-tail-wag'}>
+              <path
+                d="M46 116 C24 114, 16 94, 24 78 C29 69, 39 73, 35 83 C31 92, 36 103, 50 105 Z"
+                fill="#F49D4B"
+                stroke="#4A2C1D"
+                strokeWidth="3.2"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M23 80 C26 73, 34 74, 34 80 C31 83, 25 83, 23 80 Z"
+                fill="#FFF3DF"
+              />
+            </g>
+          </g>
+
+          {/* Back legs */}
+          <g
+            className="cat-rig-part"
+            style={{
+              transformBox: 'fill-box',
+              transformOrigin: '50% 15%',
+              transform: pose.backLeft,
+            }}
+          >
+            <g className={isWalking ? 'cat-leg-walk-b' : undefined}>
+              <rect
+                x="53"
+                y="114"
+                width="16"
+                height="26"
+                rx="8"
+                fill="#E07D2B"
+                stroke="#4A2C1D"
+                strokeWidth="3.2"
+              />
+              <ellipse cx="61" cy="136" rx="7.5" ry="4.5" fill="#FFF3DF" />
+            </g>
+          </g>
+
+          <g
+            className="cat-rig-part"
+            style={{
+              transformBox: 'fill-box',
+              transformOrigin: '50% 15%',
+              transform: pose.backRight,
+            }}
+          >
+            <g className={isWalking ? 'cat-leg-walk-a' : undefined}>
+              <rect
+                x="89"
+                y="114"
+                width="16"
+                height="26"
+                rx="8"
+                fill="#E07D2B"
+                stroke="#4A2C1D"
+                strokeWidth="3.2"
+              />
+              <ellipse cx="97" cy="136" rx="7.5" ry="4.5" fill="#FFF3DF" />
+            </g>
+          </g>
+
+          {/* Torso + belly */}
+          <g
+            className="cat-rig-part"
+            style={{
+              transformBox: 'fill-box',
+              transformOrigin: 'center',
+              transform: pose.body,
+            }}
+          >
+            <ellipse
+              cx="79"
+              cy="108"
+              rx="29"
+              ry="24"
+              fill="#F49D4B"
+              stroke="#4A2C1D"
+              strokeWidth="3.4"
+            />
+            <ellipse cx="81" cy="111" rx="17" ry="16" fill="#FFF3DF" />
+            {/* Tabby flank stripes */}
+            <path
+              d="M54 100 Q60 102 62 106 M53 109 Q59 110 61 114"
+              stroke="#D97224"
+              strokeWidth="3"
+              strokeLinecap="round"
+              fill="none"
+            />
+            <path
+              d="M104 100 Q98 102 96 106 M105 109 Q99 110 97 114"
+              stroke="#D97224"
+              strokeWidth="3"
+              strokeLinecap="round"
+              fill="none"
+            />
+          </g>
+
+          {/* Front legs */}
+          <g
+            className="cat-rig-part"
+            style={{
+              transformBox: 'fill-box',
+              transformOrigin: '50% 15%',
+              transform: pose.frontLeft,
+            }}
+          >
+            <g className={isWalking ? 'cat-leg-walk-a' : undefined}>
+              <rect
+                x="63"
+                y="114"
+                width="15"
+                height="27"
+                rx="7.5"
+                fill="#F49D4B"
+                stroke="#4A2C1D"
+                strokeWidth="3.2"
+              />
+              <ellipse cx="70.5" cy="137" rx="7" ry="4.5" fill="#FFF3DF" />
+            </g>
+          </g>
+
+          <g
+            className="cat-rig-part"
+            style={{
+              transformBox: 'fill-box',
+              transformOrigin: '50% 15%',
+              transform: pose.frontRight,
+            }}
+          >
+            <g
+              className={
+                isWalking
+                  ? 'cat-leg-walk-b'
+                  : isGreeting
+                    ? 'cat-paw-wave'
+                    : undefined
+              }
+            >
+              <rect
+                x="84"
+                y="114"
+                width="15"
+                height="27"
+                rx="7.5"
+                fill="#F49D4B"
+                stroke="#4A2C1D"
+                strokeWidth="3.2"
+              />
+              <ellipse cx="91.5" cy="137" rx="7" ry="4.5" fill="#FFF3DF" />
+            </g>
+          </g>
+
+          {/* Head + Ears + Face + Bow Tie */}
+          <g
+            className="cat-rig-part"
+            style={{
+              transformBox: 'fill-box',
+              transformOrigin: '50% 75%',
+              transform: pose.head,
+            }}
+          >
+            {/* Blue Bow Tie */}
+            <g transform="translate(80, 91)">
+              <path
+                d="M-15 -7 L-3 0 L-15 7 Z"
+                fill="#3B82F6"
+                stroke="#1E3A8A"
+                strokeWidth="2.4"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M15 -7 L3 0 L15 7 Z"
+                fill="#3B82F6"
+                stroke="#1E3A8A"
+                strokeWidth="2.4"
+                strokeLinejoin="round"
+              />
+              <circle
+                cx="0"
+                cy="0"
+                r="4.2"
+                fill="#60A5FA"
+                stroke="#1E3A8A"
+                strokeWidth="2.4"
+              />
+            </g>
+
+            {/* Left Ear */}
+            <path
+              d="M47 49 L41 20 L67 34 Z"
+              fill="#F49D4B"
+              stroke="#4A2C1D"
+              strokeWidth="3.4"
+              strokeLinejoin="round"
+            />
+            <path d="M50 45 L46 27 L62 36 Z" fill="#F9A8B8" />
+
+            {/* Right Ear */}
+            <path
+              d="M113 49 L119 20 L93 34 Z"
+              fill="#F49D4B"
+              stroke="#4A2C1D"
+              strokeWidth="3.4"
+              strokeLinejoin="round"
+            />
+            <path d="M110 45 L114 27 L98 36 Z" fill="#F9A8B8" />
+
+            {/* Head Base */}
+            <ellipse
+              cx="80"
+              cy="61"
+              rx="35"
+              ry="30"
+              fill="#F49D4B"
+              stroke="#4A2C1D"
+              strokeWidth="3.4"
+            />
+
+            {/* Forehead stripes */}
+            <path
+              d="M80 34 V43 M72 36 L74 44 M88 36 L86 44"
+              stroke="#D97224"
+              strokeWidth="3"
+              strokeLinecap="round"
+            />
+
+            {/* Cheek stripes */}
+            <path
+              d="M47 62 H55 M48 69 H55 M113 62 H105 M112 69 H105"
+              stroke="#D97224"
+              strokeWidth="2.8"
+              strokeLinecap="round"
+            />
+
+            {/* Cream Muzzle */}
+            <ellipse cx="80" cy="70" rx="20" ry="14" fill="#FFF3DF" />
+
+            {/* Rosy Cheeks */}
+            <ellipse cx="57" cy="68" rx="5" ry="3" fill="#FCA5A5" opacity="0.55" />
+            <ellipse cx="103" cy="68" rx="5" ry="3" fill="#FCA5A5" opacity="0.55" />
+
+            {/* Eyes */}
+            {eyesClosed ? (
+              <g
+                stroke="#4A2C1D"
+                strokeWidth="3"
+                strokeLinecap="round"
+                fill="none"
+              >
+                {isYawning ? (
+                  <>
+                    <path d="M59 58 Q64 52 69 58" />
+                    <path d="M91 58 Q96 52 101 58" />
+                  </>
+                ) : (
+                  <>
+                    <path d="M59 57 Q64 62 69 57" />
+                    <path d="M91 57 Q96 62 101 57" />
+                  </>
+                )}
+              </g>
+            ) : (
+              <g className="cat-eye-blink">
+                <circle cx="64" cy="57" r="6" fill="#4A2C1D" />
+                <circle cx="62.2" cy="55" r="2.2" fill="#FFFFFF" />
+                <circle cx="65.8" cy="59" r="1" fill="#FFFFFF" />
+
+                <circle cx="96" cy="57" r="6" fill="#4A2C1D" />
+                <circle cx="94.2" cy="55" r="2.2" fill="#FFFFFF" />
+                <circle cx="97.8" cy="59" r="1" fill="#FFFFFF" />
+              </g>
+            )}
+
+            {/* Pink Nose */}
+            <path
+              d="M76.5 64.5 Q80 63 83.5 64.5 L80 68.5 Z"
+              fill="#F472B6"
+              stroke="#4A2C1D"
+              strokeWidth="1.8"
+              strokeLinejoin="round"
+            />
+
+            {/* Mouth */}
+            {isYawning ? (
+              <ellipse
+                cx="80"
+                cy="75"
+                rx="5.5"
+                ry="6.5"
+                fill="#9F1239"
+                stroke="#4A2C1D"
+                strokeWidth="2.4"
+              />
+            ) : (
+              <path
+                d="M73.5 72 Q76.8 75.5 80 71.5 Q83.2 75.5 86.5 72"
+                stroke="#4A2C1D"
+                strokeWidth="2.4"
+                strokeLinecap="round"
+                fill="none"
+              />
+            )}
+
+            {/* Whiskers */}
+            <path
+              d="M42 63 L53 65 M41 70 L53 70 M118 63 L107 65 M119 70 L107 70"
+              stroke="#4A2C1D"
+              strokeWidth="2"
+              strokeLinecap="round"
+              opacity="0.7"
+            />
+          </g>
+
+          {/* Greeting Sparkles */}
+          {isGreeting && (
+            <g fill="#FBBF24">
+              <path d="M128 36 L130 41 L135 43 L130 45 L128 50 L126 45 L121 43 L126 41 Z" />
+              <circle cx="32" cy="40" r="2.5" />
+            </g>
+          )}
+
+          {/* Sleeping Zzz */}
+          {isSleeping && (
+            <g
+              fill="#2563EB"
+              fontFamily="system-ui, sans-serif"
+              fontWeight="800"
+            >
+              <text x="114" y="64" fontSize="13" className="cat-zzz-1">
+                Z
+              </text>
+              <text x="125" y="50" fontSize="11" className="cat-zzz-2">
+                z
+              </text>
+            </g>
+          )}
+        </g>
+      </svg>
     </div>
   );
 
@@ -398,10 +755,10 @@ export function CatMascot({
           }
           className="inline-flex min-h-[44px] min-w-[44px] items-end justify-center rounded-full p-1 transition-transform active:scale-95"
         >
-          {imgElement}
+          {mascotSvg}
         </button>
       ) : (
-        imgElement
+        mascotSvg
       )}
     </div>
   );
