@@ -215,7 +215,11 @@ export async function copyPreviousMonthSnapshot(
   let updatedCount = 0;
 
   for (const entry of prevEntries) {
-    if (entry.is_deleted || !copyableCategoryIds.has(entry.category_id)) {
+    if (
+      entry.is_deleted ||
+      entry.is_one_time ||
+      !copyableCategoryIds.has(entry.category_id)
+    ) {
       continue;
     }
     if (

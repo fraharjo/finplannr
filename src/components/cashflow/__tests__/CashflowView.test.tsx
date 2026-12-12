@@ -162,6 +162,7 @@ describe('CashflowView & AddEntrySheet', () => {
       />,
     );
 
+    fireEvent.click(screen.getByRole('button', { name: /^penghasilan\b/i }));
     const gajiInput = screen.getByLabelText('Gaji Suami') as HTMLInputElement;
     expect(gajiInput.value).toBe('10.000.000');
 
@@ -179,7 +180,7 @@ describe('CashflowView & AddEntrySheet', () => {
     await waitFor(() => {
       expect(gajiInput.value).toBe('15.000.000');
     });
-    expect(screen.getByRole('alert').textContent).toMatch(/bentrok/i);
+    expect(screen.getAllByRole('alert')[0].textContent).toMatch(/bentrok/i);
   });
 
   it('switches between Bulanan and Tahunan tabs and supports hide/unhide category', async () => {
@@ -222,7 +223,7 @@ describe('CashflowView & AddEntrySheet', () => {
     expect(screen.getByLabelText('THR')).toBeTruthy();
   });
 
-  it('confirms soft delete and restores via Undo toast', async () => {
+  it('supports Edit mode soft delete and restores via Undo toast', async () => {
     const deletedEntry: CashflowEntryDTO = {
       ...MONTHLY_ENTRIES[0],
       isDeleted: true,
@@ -254,11 +255,15 @@ describe('CashflowView & AddEntrySheet', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Hapus pos Gaji Suami' }));
-    expect(screen.getByText('Hapus pos ini?')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /^penghasilan\b/i }));
+    expect(screen.queryByRole('button', { name: 'Hapus pos Gaji Suami' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
 
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Hapus' }));
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Hapus pos Gaji Suami' }),
+      );
     });
 
     expect(softDeleteEntryMock).toHaveBeenCalledWith({
@@ -279,6 +284,27 @@ describe('CashflowView & AddEntrySheet', () => {
     await waitFor(() => {
       expect(screen.getByLabelText('Gaji Suami')).toBeTruthy();
     });
+  });
+
+  it('shows "Belum diisi" status when all monthly entries are zero', () => {
+    render(
+      <CashflowView
+        householdName="Keluarga Budi"
+        snapshotId="snap-1"
+        year={2026}
+        month={12}
+        initialPeriod="monthly"
+        initialCategories={CATEGORIES}
+        initialMonthlyEntries={[
+          { ...MONTHLY_ENTRIES[0], amount: 0 },
+          { ...MONTHLY_ENTRIES[1], amount: 0 },
+        ]}
+        initialAnnualEntries={ANNUAL_ENTRIES}
+      />,
+    );
+
+    expect(screen.getByText('Belum diisi')).toBeTruthy();
+    expect(screen.queryByText('Surplus')).toBeNull();
   });
 
   it('shows Cicilan rumah / KPR toggle only for cicilan group in AddEntrySheet and validates duplicates', async () => {
@@ -357,6 +383,9 @@ describe('CashflowView & AddEntrySheet', () => {
       isMortgage: true,
     });
 
+    fireEvent.click(
+      screen.getByRole('button', { name: /^cicilan \/ angsuran\b/i }),
+    );
     await waitFor(() => {
       expect(screen.getByLabelText('KPR Apartemen')).toBeTruthy();
     });
@@ -392,6 +421,7 @@ describe('CashflowView & AddEntrySheet', () => {
       />,
     );
 
+    fireEvent.click(screen.getByRole('button', { name: /^penghasilan\b/i }));
     const gajiInput = screen.getByLabelText('Gaji Suami') as HTMLInputElement;
 
     // Start first in-flight save for 12.000.000 at version 1
@@ -464,17 +494,13 @@ describe('CashflowView & AddEntrySheet', () => {
       />,
     );
 
+    fireEvent.click(screen.getByRole('button', { name: /^penghasilan\b/i }));
     const gajiInput = screen.getByLabelText('Gaji Suami') as HTMLInputElement;
     fireEvent.change(gajiInput, { target: { value: '12000000' } });
     fireEvent.blur(gajiInput);
 
-    // Open delete modal while blur save is still in-flight (dialog opened at version 1)
-    fireEvent.click(screen.getByRole('button', { name: 'Hapus pos Gaji Suami' }));
-    expect(screen.getByText('Hapus pos ini?')).toBeTruthy();
-
-    // Confirm delete while save is in-flight
-    fireEvent.click(screen.getByRole('button', { name: 'Hapus' }));
-    expect(softDeleteEntryMock).not.toHaveBeenCalled();
+    // Enter Edit mode and delete after save completes
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
 
     // Resolve in-flight save with version 2 -> delete should proceed with expectedVersion: 2
     await act(async () => {
@@ -486,6 +512,12 @@ describe('CashflowView & AddEntrySheet', () => {
           version: 2,
         },
       });
+    });
+
+    await act(async () => {
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Hapus pos Gaji Suami' }),
+      );
     });
 
     await waitFor(() => {
@@ -529,6 +561,7 @@ describe('CashflowView & AddEntrySheet', () => {
       />,
     );
 
+    fireEvent.click(screen.getByRole('button', { name: /^penghasilan\b/i }));
     const gajiInput = screen.getByLabelText('Gaji Suami') as HTMLInputElement;
 
     // 1. Change 10.000.000 -> 12.000.000 and trigger save #1 (stays in-flight)

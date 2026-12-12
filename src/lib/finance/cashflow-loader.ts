@@ -28,6 +28,8 @@ export interface CashflowPageData {
   categories: CashflowCategoryDTO[];
   monthlyEntries: CashflowEntryDTO[];
   annualEntries: CashflowEntryDTO[];
+  previousMonthEntries: CashflowEntryDTO[];
+  historicalNamesByCategory: Record<string, string[]>;
 }
 
 interface RawCategoryRow {
@@ -87,10 +89,15 @@ export async function loadCashflowPageData(params: {
 
   const householdId = membership.household_id as string;
 
+  const prevYear = params.month === 1 ? params.year - 1 : params.year;
+  const prevMonth = params.month === 1 ? 12 : params.month - 1;
+
   const [
     { data: household, error: householdError },
     { data: initialCategories, error: categoriesError },
     resolvedSnapshotId,
+    { data: prevSnapshotRow },
+    { data: historicalRows },
   ] = await Promise.all([
     supabase
       .from('households')
@@ -106,6 +113,20 @@ export async function loadCashflowPageData(params: {
       .in('section', ['cashflow_monthly', 'cashflow_annual'])
       .order('sort_order', { ascending: true }),
     ensureSnapshotId(supabase, householdId, params.year, params.month),
+    supabase
+      .from('snapshots')
+      .select('id')
+      .eq('household_id', householdId)
+      .eq('year', prevYear)
+      .eq('month', prevMonth)
+      .maybeSingle(),
+    supabase
+      .from('entries')
+      .select('category_id, name, snapshot_id')
+      .eq('household_id', householdId)
+      .eq('is_deleted', false)
+      .gt('amount', 0)
+      .limit(250),
   ]);
 
   if (householdError) {
@@ -278,6 +299,30 @@ export async function loadCashflowPageData(params: {
     annualRows = allAnnualRows.filter((row) => !row.is_deleted);
   }
 
+  let previousMonthEntries: CashflowEntryDTO[] = [];
+  if (prevSnapshotRow?.id) {
+    const { data: prevRows } = await supabase
+      .from('entries')
+      .select(ENTRY_COLUMNS)
+      .eq('household_id', householdId)
+      .eq('snapshot_id', prevSnapshotRow.id as string)
+      .eq('is_deleted', false);
+    previousMonthEntries = ((prevRows ?? []) as RawEntryRow[]).map(mapEntryRow);
+  }
+
+  const historicalNamesByCategory: Record<string, string[]> = {};
+  for (const row of (historicalRows ?? []) as Array<{
+    category_id: string;
+    name: string;
+  }>) {
+    if (!row.category_id || !row.name) continue;
+    const list = historicalNamesByCategory[row.category_id] ?? [];
+    if (!list.includes(row.name)) {
+      list.push(row.name);
+      historicalNamesByCategory[row.category_id] = list;
+    }
+  }
+
   const onboardingMeta = parseOnboardingMeta(
     (household as { onboarding_meta?: unknown } | null)?.onboarding_meta,
   );
@@ -295,6 +340,8 @@ export async function loadCashflowPageData(params: {
       categories: categoryRows.map(mapCategoryRow),
       monthlyEntries: monthlyRows.map(mapEntryRow),
       annualEntries: annualRows.map(mapEntryRow),
+      previousMonthEntries,
+      historicalNamesByCategory,
     },
   };
 }

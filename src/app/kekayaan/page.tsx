@@ -55,6 +55,8 @@ export default async function KekayaanPage({
       initialEntries={data.entries}
       initialWallets={data.wallets}
       fromCheckUp={rawFrom === 'checkup'}
+      netWorthHistory={data.netWorthHistory}
+      previousMonthNetWorth={data.previousMonthNetWorth}
     />
   );
 }

@@ -23,7 +23,10 @@ import {
   type CashflowEntryDTO,
 } from '@/lib/actions/entries-rules';
 import { WALLET_TYPE_LABELS, type WalletDTO } from '@/lib/actions/wallets-rules';
-import type { NeracaCategoryDTO } from '@/lib/finance/neraca-loader';
+import type {
+  NeracaCategoryDTO,
+  NetWorthTrendPoint,
+} from '@/lib/finance/neraca-loader';
 import { formatRupiah } from '@/lib/format/rupiah';
 import { AddNeracaEntrySheet } from './AddNeracaEntrySheet';
 import { AddWalletSheet } from './AddWalletSheet';
@@ -39,6 +42,8 @@ export interface NeracaViewProps {
   initialEntries: CashflowEntryDTO[];
   initialWallets: WalletDTO[];
   fromCheckUp?: boolean;
+  netWorthHistory?: NetWorthTrendPoint[];
+  previousMonthNetWorth?: number | null;
 }
 
 type RowSaveState =
@@ -67,9 +72,12 @@ export function NeracaView({
   initialEntries,
   initialWallets,
   fromCheckUp = false,
+  netWorthHistory = [],
+  previousMonthNetWorth = null,
 }: NeracaViewProps) {
   const router = useRouter();
   const [isNavigating, startTransition] = useTransition();
+  const [privacyMasked, setPrivacyMasked] = useState(false);
 
   const [categories] = useState<NeracaCategoryDTO[]>(initialCategories);
   const [entries, setEntries] = useState<CashflowEntryDTO[]>(initialEntries);
@@ -685,47 +693,134 @@ export function NeracaView({
         >
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-text-secondary">
-              Kekayaan Bersih
+              Kekayaan Bersih ({formatIndonesianMonthYear(year, month)})
             </span>
-            <span
-              className={[
-                'rounded-full px-2.5 py-0.5 text-xs font-semibold',
-                summary.netWorth >= 0
-                  ? 'bg-[#ECFDF5] text-[#065F46]'
-                  : 'bg-[#FEF2F2] text-[#991B1B]',
-              ].join(' ')}
-            >
-              {summary.netWorth >= 0 ? 'Positif' : 'Defisit'}
-            </span>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setPrivacyMasked((prev) => !prev)}
+                aria-label={
+                  privacyMasked ? 'Tampilkan nominal' : 'Sembunyikan nominal'
+                }
+                className="inline-flex min-h-[32px] items-center rounded-full border border-border bg-canvas px-2.5 text-[11px] font-semibold text-text-secondary hover:text-text-primary"
+              >
+                {privacyMasked ? 'Tampilkan' : 'Sembunyikan'}
+              </button>
+              <span
+                className={[
+                  'rounded-full px-2.5 py-0.5 text-xs font-semibold',
+                  summary.totalAssets === 0 && summary.totalDebt === 0
+                    ? 'border border-border bg-canvas text-text-secondary'
+                    : summary.netWorth >= 0
+                      ? 'bg-[#ECFDF5] text-[#065F46]'
+                      : 'bg-[#FEF2F2] text-[#991B1B]',
+                ].join(' ')}
+              >
+                {summary.totalAssets === 0 && summary.totalDebt === 0
+                  ? 'Belum diisi'
+                  : summary.netWorth >= 0
+                    ? 'Positif'
+                    : 'Defisit'}
+              </span>
+            </div>
           </div>
 
           <p
             className={[
               'mt-1 text-[28px] font-bold tracking-tight tabular-nums',
-              summary.netWorth > 0
-                ? 'text-status-safe'
-                : summary.netWorth < 0
-                  ? 'text-status-danger'
-                  : 'text-text-primary',
+              summary.totalAssets === 0 && summary.totalDebt === 0
+                ? 'text-text-primary'
+                : summary.netWorth > 0
+                  ? 'text-status-safe'
+                  : summary.netWorth < 0
+                    ? 'text-status-danger'
+                    : 'text-text-primary',
             ].join(' ')}
           >
-            {formatSignedRupiah(summary.netWorth)}
+            {privacyMasked ? 'Rp •••••' : formatSignedRupiah(summary.netWorth)}
           </p>
+
+          {previousMonthNetWorth !== null && (
+            <p className="mt-1 text-xs font-medium text-text-secondary tabular-nums">
+              {privacyMasked
+                ? 'Perubahan bulan lalu: Rp •••••'
+                : (() => {
+                    const delta = summary.netWorth - previousMonthNetWorth;
+                    const prefix = delta > 0 ? '+' : delta < 0 ? '-' : '';
+                    return `${prefix}Rp ${formatRupiah(Math.abs(delta))} dibanding bulan lalu`;
+                  })()}
+            </p>
+          )}
 
           <dl className="mt-3 grid grid-cols-2 gap-3 border-t border-border pt-3">
             <div>
               <dt className="text-xs text-text-secondary">Total Aset</dt>
               <dd className="mt-0.5 text-sm font-bold text-text-primary tabular-nums">
-                Rp {formatRupiah(summary.totalAssets)}
+                {privacyMasked
+                  ? 'Rp •••••'
+                  : `Rp ${formatRupiah(summary.totalAssets)}`}
               </dd>
             </div>
             <div>
               <dt className="text-xs text-text-secondary">Total Utang</dt>
               <dd className="mt-0.5 text-sm font-bold text-text-primary tabular-nums">
-                Rp {formatRupiah(summary.totalDebt)}
+                {privacyMasked
+                  ? 'Rp •••••'
+                  : `Rp ${formatRupiah(summary.totalDebt)}`}
               </dd>
             </div>
           </dl>
+
+          {netWorthHistory.length >= 2 && (() => {
+            const values = netWorthHistory.map((p) => p.netWorth);
+            const minVal = Math.min(...values);
+            const maxVal = Math.max(...values);
+            const span = Math.max(1, maxVal - minVal);
+            const width = 280;
+            const height = 56;
+            const padX = 8;
+            const padY = 8;
+            const points = netWorthHistory.map((pt, idx) => {
+              const x =
+                padX +
+                (idx / Math.max(1, netWorthHistory.length - 1)) *
+                  (width - padX * 2);
+              const y =
+                height -
+                padY -
+                ((pt.netWorth - minVal) / span) * (height - padY * 2);
+              return `${x.toFixed(1)},${y.toFixed(1)}`;
+            });
+
+            return (
+              <div className="mt-3 border-t border-border pt-3">
+                <div className="flex items-center justify-between text-[11px] text-text-secondary">
+                  <span className="font-semibold">
+                    Tren {netWorthHistory.length} bulan terakhir
+                  </span>
+                  <span>
+                    {netWorthHistory[0].label} –{' '}
+                    {netWorthHistory[netWorthHistory.length - 1].label}
+                  </span>
+                </div>
+                <svg
+                  role="img"
+                  aria-label="Grafik tren kekayaan bersih"
+                  viewBox={`0 0 ${width} ${height}`}
+                  className="mt-1.5 h-14 w-full overflow-visible"
+                >
+                  <polyline
+                    fill="none"
+                    stroke="#2563EB"
+                    strokeWidth="2.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    points={points.join(' ')}
+                  />
+                </svg>
+              </div>
+            );
+          })()}
 
           {isActiveMonth && wallets.length > 0 && (
             <div className="mt-3 border-t border-border pt-3">

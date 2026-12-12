@@ -125,6 +125,8 @@ describe('cashflow-loader and neraca-loader error & idempotent seed handling', (
         if (table === 'snapshots') {
           const chain: Record<string, unknown> = {};
           chain.eq = vi.fn(() => chain);
+          chain.order = vi.fn(() => chain);
+          chain.limit = vi.fn(async () => ({ data: [], error: null }));
           chain.maybeSingle = vi.fn(async () => ({
             data: { id: SNAPSHOT_ID },
             error: null,
@@ -136,6 +138,8 @@ describe('cashflow-loader and neraca-loader error & idempotent seed handling', (
           chain.eq = vi.fn(() => chain);
           chain.is = vi.fn(() => chain);
           chain.in = vi.fn(() => chain);
+          chain.gt = vi.fn(() => chain);
+          chain.limit = vi.fn(() => chain);
           chain.order = vi.fn(async () => ({
             data: null,
             error: { message: 'timeout' },
@@ -257,6 +261,8 @@ describe('cashflow-loader and neraca-loader error & idempotent seed handling', (
         if (table === 'snapshots') {
           const chain: Record<string, unknown> = {};
           chain.eq = vi.fn(() => chain);
+          chain.order = vi.fn(() => chain);
+          chain.limit = vi.fn(async () => ({ data: [], error: null }));
           chain.maybeSingle = vi.fn(async () => ({
             data: { id: SNAPSHOT_ID },
             error: null,
@@ -272,6 +278,8 @@ describe('cashflow-loader and neraca-loader error & idempotent seed handling', (
           });
           selectChain.is = vi.fn(() => selectChain);
           selectChain.in = vi.fn(() => selectChain);
+          selectChain.gt = vi.fn(() => selectChain);
+          selectChain.limit = vi.fn(() => selectChain);
           selectChain.order = vi.fn(async () => ({
             data:
               selectFilters.snapshot_id === SNAPSHOT_ID

@@ -7,6 +7,7 @@ import {
   cleanEntryName,
   hasDuplicateActiveEntryName,
   isMortgageCapableGroup,
+  isOneTimeEntryName,
   isValidUuid,
   type CashflowEntryDTO,
   type CashflowSection,
@@ -23,6 +24,7 @@ export interface UpsertEntryInput {
   name?: string;
   amount?: number;
   isMortgage?: boolean;
+  isOneTime?: boolean;
 }
 
 export interface SoftDeleteEntryInput {
@@ -64,6 +66,7 @@ interface RawEntryRow {
   name: string;
   amount: number | string;
   is_mortgage: boolean;
+  is_one_time?: boolean;
   is_deleted: boolean;
   deleted_by: string | null;
   deleted_at: string | null;
@@ -81,7 +84,7 @@ interface RawCategoryRow {
 }
 
 const ENTRY_COLUMNS =
-  'id, snapshot_id, year, household_id, category_id, name, amount, is_mortgage, is_deleted, deleted_by, deleted_at, version, updated_at';
+  'id, snapshot_id, year, household_id, category_id, name, amount, is_mortgage, is_one_time, is_deleted, deleted_by, deleted_at, version, updated_at';
 
 function mapEntryRow(row: RawEntryRow): CashflowEntryDTO {
   const numericAmount =
@@ -96,6 +99,7 @@ function mapEntryRow(row: RawEntryRow): CashflowEntryDTO {
     name: row.name,
     amount: Number.isFinite(numericAmount) ? numericAmount : 0,
     isMortgage: Boolean(row.is_mortgage),
+    isOneTime: Boolean(row.is_one_time),
     isDeleted: Boolean(row.is_deleted),
     deletedBy: row.deleted_by,
     deletedAt: row.deleted_at,
@@ -460,6 +464,11 @@ export async function upsertEntryWithVersion(
     ? Boolean(input.isMortgage)
     : false;
 
+  const isOneTime =
+    input.isOneTime !== undefined
+      ? Boolean(input.isOneTime)
+      : isOneTimeEntryName(cleanedName);
+
   const { data: inserted, error: insertError } = await supabase
     .from('entries')
     .insert({
@@ -470,6 +479,7 @@ export async function upsertEntryWithVersion(
       name: cleanedName,
       amount: normalizedAmount ?? 0,
       is_mortgage: isMortgage,
+      is_one_time: isOneTime,
       updated_by: userId,
     })
     .select(ENTRY_COLUMNS)

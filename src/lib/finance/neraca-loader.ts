@@ -30,6 +30,13 @@ export interface NeracaCategoryDTO {
   sortOrder: number;
 }
 
+export interface NetWorthTrendPoint {
+  year: number;
+  month: number;
+  label: string;
+  netWorth: number;
+}
+
 export interface NeracaPageData {
   householdId: string;
   householdName: string;
@@ -40,6 +47,8 @@ export interface NeracaPageData {
   categories: NeracaCategoryDTO[];
   entries: CashflowEntryDTO[];
   wallets: WalletDTO[];
+  netWorthHistory: NetWorthTrendPoint[];
+  previousMonthNetWorth: number | null;
 }
 
 export interface NewTransactionPageData {
@@ -316,6 +325,95 @@ export async function loadNeracaPageData(params: {
   const isActiveMonth =
     params.year === activePeriod.year && params.month === activePeriod.month;
 
+  const mappedWallets = ((walletRows ?? []) as RawWalletRow[]).map(mapWalletRow);
+  const walletBalanceTotal = mappedWallets.reduce(
+    (sum, w) => sum + Math.max(0, w.balance),
+    0,
+  );
+
+  // Build 6-12 month net worth trend & previous month delta
+  const { data: recentSnapshots } = await supabase
+    .from('snapshots')
+    .select('id, year, month')
+    .eq('household_id', householdId)
+    .order('year', { ascending: false })
+    .order('month', { ascending: false })
+    .limit(12);
+
+  const targetYm = params.year * 12 + params.month;
+  const eligibleSnapshots = (recentSnapshots ?? [])
+    .filter((s) => (s.year as number) * 12 + (s.month as number) <= targetYm)
+    .slice(0, 12);
+
+  const catBucketById = new Map(
+    categoryRows.map((c) => [c.id, c.resume_bucket]),
+  );
+
+  let netWorthHistory: NetWorthTrendPoint[] = [];
+  if (eligibleSnapshots.length > 0 && neracaCatIds.length > 0) {
+    const snapIds = eligibleSnapshots.map((s) => s.id as string);
+    const { data: histRows } = await supabase
+      .from('entries')
+      .select('snapshot_id, category_id, amount')
+      .eq('household_id', householdId)
+      .in('snapshot_id', snapIds)
+      .in('category_id', neracaCatIds)
+      .eq('is_deleted', false);
+
+    const totalsBySnap = new Map<string, { assets: number; debt: number }>();
+    for (const row of (histRows ?? []) as Array<{
+      snapshot_id: string;
+      category_id: string;
+      amount: number | string;
+    }>) {
+      const bucket = catBucketById.get(row.category_id);
+      if (!bucket) continue;
+      const amt = Number(row.amount ?? 0);
+      const curr = totalsBySnap.get(row.snapshot_id) ?? { assets: 0, debt: 0 };
+      if (bucket === 'debt_short' || bucket === 'debt_long') {
+        curr.debt += amt;
+      } else {
+        curr.assets += amt;
+      }
+      totalsBySnap.set(row.snapshot_id, curr);
+    }
+
+    const SHORT_MONTHS = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'Mei',
+      'Jun',
+      'Jul',
+      'Agu',
+      'Sep',
+      'Okt',
+      'Nov',
+      'Des',
+    ];
+
+    netWorthHistory = [...eligibleSnapshots].reverse().map((snap) => {
+      const sId = snap.id as string;
+      const sYear = snap.year as number;
+      const sMonth = snap.month as number;
+      const sums = totalsBySnap.get(sId) ?? { assets: 0, debt: 0 };
+      const extraWallet = sId === snapshotId && isActiveMonth ? walletBalanceTotal : 0;
+      return {
+        year: sYear,
+        month: sMonth,
+        label: `${SHORT_MONTHS[Math.max(0, sMonth - 1)]} ${String(sYear).slice(-2)}`,
+        netWorth: sums.assets + extraWallet - sums.debt,
+      };
+    });
+  }
+
+  const prevYear = params.month === 1 ? params.year - 1 : params.year;
+  const prevMonth = params.month === 1 ? 12 : params.month - 1;
+  const prevPoint = netWorthHistory.find(
+    (p) => p.year === prevYear && p.month === prevMonth,
+  );
+
   return {
     status: 'ready',
     data: {
@@ -327,7 +425,9 @@ export async function loadNeracaPageData(params: {
       isActiveMonth,
       categories: categoryRows.map(mapNeracaCategoryRow),
       entries: entryRows.map(mapEntryRow),
-      wallets: ((walletRows ?? []) as RawWalletRow[]).map(mapWalletRow),
+      wallets: mappedWallets,
+      netWorthHistory,
+      previousMonthNetWorth: prevPoint ? prevPoint.netWorth : null,
     },
   };
 }

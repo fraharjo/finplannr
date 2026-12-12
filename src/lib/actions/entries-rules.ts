@@ -24,6 +24,7 @@ export interface CashflowEntryDTO {
   name: string;
   amount: number;
   isMortgage: boolean;
+  isOneTime?: boolean;
   isDeleted: boolean;
   deletedBy: string | null;
   deletedAt: string | null;
@@ -70,6 +71,15 @@ export function normalizeEntryName(name: string): string {
  */
 export function cleanEntryName(name: string): string {
   return name.trim().replace(/\s+/g, ' ');
+}
+
+const ONE_TIME_ENTRY_NAMES = new Set(['bonus', 'thr']);
+
+/**
+ * Returns true if an entry name represents a non-routine ("Sekali") item by default.
+ */
+export function isOneTimeEntryName(name: string): boolean {
+  return ONE_TIME_ENTRY_NAMES.has(normalizeEntryName(name));
 }
 
 /**

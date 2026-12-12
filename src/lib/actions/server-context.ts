@@ -23,6 +23,7 @@ export interface RawEntryRow {
   name: string;
   amount: number | string;
   is_mortgage: boolean;
+  is_one_time?: boolean;
   is_deleted: boolean;
   deleted_by: string | null;
   deleted_at: string | null;
@@ -34,7 +35,7 @@ export const WALLET_COLUMNS =
   'id, household_id, name, type, balance, version, updated_at';
 
 export const ENTRY_COLUMNS =
-  'id, snapshot_id, year, household_id, category_id, name, amount, is_mortgage, is_deleted, deleted_by, deleted_at, version, updated_at';
+  'id, snapshot_id, year, household_id, category_id, name, amount, is_mortgage, is_one_time, is_deleted, deleted_by, deleted_at, version, updated_at';
 
 export function toInt(value: number | string): number {
   const numeric =
@@ -64,6 +65,7 @@ export function mapEntryRow(row: RawEntryRow): CashflowEntryDTO {
     name: row.name,
     amount: toInt(row.amount),
     isMortgage: Boolean(row.is_mortgage),
+    isOneTime: Boolean(row.is_one_time),
     isDeleted: Boolean(row.is_deleted),
     deletedBy: row.deleted_by,
     deletedAt: row.deleted_at,
