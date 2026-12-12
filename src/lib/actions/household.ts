@@ -7,10 +7,13 @@ import { redirect } from 'next/navigation';
 import { getSupabaseEnv } from '@/lib/supabase/env';
 import { createClient } from '@/lib/supabase/server';
 import {
+  buildOnboardingMetadata,
   checkCanLeaveOrDelete,
   isValidUuid,
+  resolveGuidedWorkspaceName,
   sanitizeRedirectPath,
   validateInviteTokenFormat,
+  type GuidedOnboardingInput,
   type HouseholdRole,
 } from './household-rules';
 
@@ -133,6 +136,72 @@ export async function createHouseholdAction(input: {
       ok: false,
       error: error ? mapSupabaseRpcError(error.message) : 'Gagal membuat rumah tangga.',
     };
+  }
+
+  revalidatePath('/');
+  revalidatePath('/keluarga');
+
+  return { ok: true, householdId: householdId as string };
+}
+
+/**
+ * Provisions a workspace from the Guided Onboarding flow (solo, household, or explore)
+ * and persists onboarding preferences without inventing financial balances.
+ */
+export async function createGuidedHouseholdAction(
+  input: GuidedOnboardingInput,
+): Promise<HouseholdActionResult> {
+  const resolvedName = resolveGuidedWorkspaceName(input.mode, input.name);
+  if (resolvedName.length > 60) {
+    return {
+      ok: false,
+      error: 'Nama ruang kerja maksimal 60 karakter.',
+    };
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
+
+  if (authError || !user) {
+    return { ok: false, error: 'Sesi Anda telah berakhir. Silakan masuk kembali.' };
+  }
+
+  const displayName =
+    (user.user_metadata?.full_name as string | undefined) ??
+    (user.user_metadata?.name as string | undefined) ??
+    user.email ??
+    'Pengguna';
+  const avatarUrl =
+    (user.user_metadata?.avatar_url as string | undefined) ?? null;
+
+  const { data: householdId, error } = await supabase.rpc(
+    'create_household_with_owner',
+    {
+      p_name: resolvedName,
+      p_display_name: displayName,
+      p_avatar_url: avatarUrl,
+    },
+  );
+
+  if (error || !householdId) {
+    return {
+      ok: false,
+      error: error ? mapSupabaseRpcError(error.message) : 'Gagal membuat ruang kerja.',
+    };
+  }
+
+  const meta = buildOnboardingMetadata(input);
+  const { error: metaError } = await supabase.rpc('save_household_onboarding', {
+    p_household_id: householdId as string,
+    p_mode: input.mode,
+    p_onboarding_meta: meta,
+  });
+
+  if (metaError) {
+    console.warn('[createGuidedHouseholdAction] save_household_onboarding:', metaError.message);
   }
 
   revalidatePath('/');

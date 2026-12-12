@@ -186,3 +186,42 @@ export function sanitizeRedirectPath(nextPath: string | null | undefined): strin
 
   return trimmed;
 }
+
+export type WorkspaceMode = 'solo' | 'household' | 'explore';
+
+export interface GuidedOnboardingInput {
+  mode: WorkspaceMode;
+  name?: string;
+  primaryGoals?: string[];
+  trackingCadence?: string | null;
+  monthlyEstimateRange?: string | null;
+  skipped?: boolean;
+}
+
+/**
+ * Resolves the default workspace name based on onboarding mode and optional user input.
+ */
+export function resolveGuidedWorkspaceName(
+  mode: WorkspaceMode,
+  customName?: string,
+): string {
+  const trimmed = customName?.trim() ?? '';
+  if (mode === 'household') {
+    return trimmed.length >= 2 ? trimmed : 'Keuangan Keluarga';
+  }
+  return trimmed.length >= 2 ? trimmed : 'Keuangan Pribadi';
+}
+
+export function buildOnboardingMetadata(input: GuidedOnboardingInput): {
+  primaryGoals: string[];
+  trackingCadence: string | null;
+  monthlyEstimateRange: string | null;
+  skipped: boolean;
+} {
+  return {
+    primaryGoals: Array.isArray(input.primaryGoals) ? input.primaryGoals : [],
+    trackingCadence: input.trackingCadence ?? null,
+    monthlyEstimateRange: input.monthlyEstimateRange ?? null,
+    skipped: Boolean(input.skipped),
+  };
+}

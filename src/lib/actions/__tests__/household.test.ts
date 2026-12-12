@@ -451,3 +451,76 @@ describe('SQL migration 0003_entries_active_unique_and_idempotent_seed.sql', () 
     expect(sql).toContain('on conflict do nothing');
   });
 });
+
+describe('Guided onboarding rules and migration 0005', () => {
+  it('resolves workspace names for solo, household, and explore modes', async () => {
+    const rules = await import('../household-rules');
+    expect(rules.resolveGuidedWorkspaceName('solo')).toBe('Keuangan Pribadi');
+    expect(rules.resolveGuidedWorkspaceName('explore')).toBe('Keuangan Pribadi');
+    expect(rules.resolveGuidedWorkspaceName('household')).toBe('Keuangan Keluarga');
+    expect(rules.resolveGuidedWorkspaceName('household', 'Keluarga Fadli')).toBe(
+      'Keluarga Fadli',
+    );
+  });
+
+  it('creates guided household and saves onboarding metadata via RPCs', async () => {
+    const GUIDE_USER_ID = '11111111-1111-4111-8111-111111111111';
+    const GUIDE_HOUSEHOLD_ID = '22222222-2222-4222-8222-222222222222';
+    const rpcMock = vi
+      .fn()
+      .mockResolvedValueOnce({ data: GUIDE_HOUSEHOLD_ID, error: null })
+      .mockResolvedValueOnce({ data: null, error: null });
+
+    createClientMock.mockResolvedValue({
+      auth: {
+        getUser: vi.fn().mockResolvedValue({
+          data: {
+            user: {
+              id: GUIDE_USER_ID,
+              user_metadata: { full_name: 'Fadli' },
+            },
+          },
+          error: null,
+        }),
+      },
+      rpc: rpcMock,
+    });
+
+    const { createGuidedHouseholdAction } = await import('../household');
+    const res = await createGuidedHouseholdAction({
+      mode: 'solo',
+      primaryGoals: ['cashflow', 'emergency_fund'],
+      trackingCadence: 'weekly',
+      monthlyEstimateRange: '5m_to_15m',
+    });
+
+    expect(res).toEqual({ ok: true, householdId: GUIDE_HOUSEHOLD_ID });
+    expect(rpcMock).toHaveBeenNthCalledWith(1, 'create_household_with_owner', {
+      p_name: 'Keuangan Pribadi',
+      p_display_name: 'Fadli',
+      p_avatar_url: null,
+    });
+    expect(rpcMock).toHaveBeenNthCalledWith(2, 'save_household_onboarding', {
+      p_household_id: GUIDE_HOUSEHOLD_ID,
+      p_mode: 'solo',
+      p_onboarding_meta: {
+        primaryGoals: ['cashflow', 'emergency_fund'],
+        trackingCadence: 'weekly',
+        monthlyEstimateRange: '5m_to_15m',
+        skipped: false,
+      },
+    });
+  });
+
+  it('defines mode and onboarding_meta columns in 0005_onboarding_profile.sql', () => {
+    const sqlPath = path.resolve(
+      import.meta.dirname,
+      '../../../../supabase/migrations/0005_onboarding_profile.sql',
+    );
+    const sql = readFileSync(sqlPath, 'utf8');
+
+    expect(sql).toContain('add column if not exists mode text');
+    expect(sql).toContain('add column if not exists onboarding_meta jsonb');
+    expect(sql).toContain('save_household_onboarding');
+  });
+});
