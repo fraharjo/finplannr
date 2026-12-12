@@ -84,6 +84,7 @@ describe('GuidedOnboardingFlow', () => {
         mode: 'solo',
         name: 'Keuangan Pribadi',
         primaryGoals: ['cashflow', 'emergency_fund'],
+        situations: [],
         trackingCadence: null,
         monthlyEstimateRange: '5m_to_15m',
         skipped: false,

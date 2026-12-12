@@ -210,10 +210,13 @@ const ALLOWED_ESTIMATES = new Set([
   'skipped',
 ]);
 
+const ALLOWED_SITUATIONS = new Set(['has_children', 'has_pets', 'has_debt']);
+
 export interface GuidedOnboardingInput {
   mode: WorkspaceMode;
   name?: string;
   primaryGoals?: string[];
+  situations?: string[];
   trackingCadence?: string | null;
   monthlyEstimateRange?: string | null;
   skipped?: boolean;
@@ -239,6 +242,7 @@ export function resolveGuidedWorkspaceName(
 
 export function buildOnboardingMetadata(input: GuidedOnboardingInput): {
   primaryGoals: string[];
+  situations?: string[];
   trackingCadence: string | null;
   monthlyEstimateRange: string | null;
   skipped: boolean;
@@ -252,6 +256,16 @@ export function buildOnboardingMetadata(input: GuidedOnboardingInput): {
         ),
       )
     : [];
+
+  const filteredSituations = Array.isArray(input.situations)
+    ? Array.from(
+        new Set(
+          input.situations.filter(
+            (s) => typeof s === 'string' && ALLOWED_SITUATIONS.has(s),
+          ),
+        ),
+      )
+    : undefined;
 
   const cadence =
     typeof input.trackingCadence === 'string' &&
@@ -267,6 +281,9 @@ export function buildOnboardingMetadata(input: GuidedOnboardingInput): {
 
   return {
     primaryGoals: filteredGoals,
+    ...(filteredSituations !== undefined
+      ? { situations: filteredSituations }
+      : {}),
     trackingCadence: cadence,
     monthlyEstimateRange: estimate,
     skipped: Boolean(input.skipped),
@@ -275,6 +292,7 @@ export function buildOnboardingMetadata(input: GuidedOnboardingInput): {
 
 export interface OnboardingMetadata {
   primaryGoals: string[];
+  situations: string[];
   trackingCadence: string | null;
   monthlyEstimateRange: 'under_5m' | '5m_to_15m' | 'over_15m' | 'skipped' | null;
   skipped: boolean;
@@ -303,6 +321,7 @@ export function parseOnboardingMeta(raw: unknown): OnboardingMetadata {
   if (!raw || typeof raw !== 'object') {
     return {
       primaryGoals: [],
+      situations: [],
       trackingCadence: null,
       monthlyEstimateRange: null,
       skipped: false,
@@ -313,6 +332,9 @@ export function parseOnboardingMeta(raw: unknown): OnboardingMetadata {
     mode: 'solo',
     primaryGoals: Array.isArray(obj.primaryGoals)
       ? (obj.primaryGoals as string[])
+      : [],
+    situations: Array.isArray(obj.situations)
+      ? (obj.situations as string[])
       : [],
     trackingCadence:
       typeof obj.trackingCadence === 'string' ? obj.trackingCadence : null,
@@ -325,6 +347,7 @@ export function parseOnboardingMeta(raw: unknown): OnboardingMetadata {
 
   return {
     ...parsed,
+    situations: parsed.situations ?? [],
     monthlyEstimateRange:
       parsed.monthlyEstimateRange as OnboardingMetadata['monthlyEstimateRange'],
   };

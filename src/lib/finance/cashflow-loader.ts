@@ -13,6 +13,7 @@ import {
   mapEntryRow,
   type RawEntryRow,
 } from '@/lib/actions/server-context';
+import { getCategoryPosSpec } from '@/lib/finance/cashflow-suggestions';
 import { DEFAULT_CATEGORIES } from '@/lib/finance/seed-categories';
 import type { ResumeBucket } from '@/lib/finance/types';
 import { createClient } from '@/lib/supabase/server';
@@ -227,7 +228,12 @@ export async function loadCashflowPageData(params: {
       cat.section === 'cashflow_monthly' &&
       !monthlyCategoryIdsWithRows.has(cat.id)
     ) {
-      for (const item of spec.defaultItems) {
+      const leanItems = getCategoryPosSpec(cat.group_key).defaultItems;
+      const itemsToSeed = leanItems.length > 0 ? leanItems : spec.defaultItems;
+      if (cat.group_key === 'children_pets') {
+        continue;
+      }
+      for (const item of itemsToSeed) {
         seedPayloads.push({
           snapshot_id: snapshotId,
           year: null,

@@ -62,7 +62,7 @@ const CATEGORY_POS_SPECS: Record<string, CategoryPosSpec> = {
       { name: 'Makan & Belanja Dapur' },
       { name: 'Transportasi' },
       { name: 'Listrik' },
-      { name: 'Air/PAM' },
+      { name: 'Air' },
       { name: 'Internet & Pulsa' },
     ],
     frequentChips: [
@@ -91,8 +91,7 @@ const CATEGORY_POS_SPECS: Record<string, CategoryPosSpec> = {
   savings: {
     defaultItems: [
       { name: 'Dana Darurat' },
-      { name: 'Tabungan' },
-      { name: 'Reksadana' },
+      { name: 'Tabungan/Investasi' },
     ],
     frequentChips: [
       { name: 'Deposito' },
@@ -114,8 +113,7 @@ const CATEGORY_POS_SPECS: Record<string, CategoryPosSpec> = {
   },
   insurance: {
     defaultItems: [
-      { name: 'BPJS Kesehatan' },
-      { name: 'Asuransi Kesehatan' },
+      { name: 'BPJS/Asuransi Kesehatan' },
     ],
     frequentChips: [
       { name: 'Asuransi Jiwa' },
@@ -156,7 +154,7 @@ const CATEGORY_POS_SPECS: Record<string, CategoryPosSpec> = {
   social: {
     defaultItems: [
       { name: 'Bantuan Orang Tua' },
-      { name: 'Sedekah/Zakat/Perpuluhan' },
+      { name: 'Zakat/Sedekah' },
     ],
     frequentChips: [
       { name: 'Bantuan Saudara' },
@@ -173,9 +171,7 @@ const CATEGORY_POS_SPECS: Record<string, CategoryPosSpec> = {
   },
   lifestyle: {
     defaultItems: [
-      { name: 'Handphone' },
       { name: 'Hiburan & Langganan' },
-      { name: 'Hobi' },
     ],
     frequentChips: [
       { name: 'Fashion' },
@@ -196,8 +192,8 @@ const CATEGORY_POS_SPECS: Record<string, CategoryPosSpec> = {
   },
   debt_installment: {
     defaultItems: [
-      { name: 'Rumah/Apartemen (KPR)', isMortgage: true },
-      { name: 'Kendaraan' },
+      { name: 'Sewa/Kos atau KPR', isMortgage: true },
+      { name: 'Cicilan Kendaraan' },
       { name: 'Kartu Kredit/Paylater' },
     ],
     frequentChips: [

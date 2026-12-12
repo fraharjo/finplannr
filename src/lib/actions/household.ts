@@ -200,6 +200,32 @@ export async function createGuidedHouseholdAction(
     };
   }
 
+  // Hide optional categories (Kebutuhan Anak/Hewan, Cicilan) when not applicable
+  if (!input.skipped && typeof supabase.from === 'function') {
+    const situations = new Set(meta.situations ?? []);
+    const hasChildrenOrPets =
+      situations.has('has_children') || situations.has('has_pets');
+    const hasDebt =
+      situations.has('has_debt') || meta.primaryGoals.includes('debt');
+
+    const keysToHide: string[] = [];
+    if (!hasChildrenOrPets) {
+      keysToHide.push('children_pets');
+    }
+    if (!hasDebt) {
+      keysToHide.push('debt_installment');
+    }
+
+    if (keysToHide.length > 0) {
+      await supabase
+        .from('categories')
+        .update({ is_hidden: true })
+        .eq('household_id', householdId as string)
+        .eq('section', 'cashflow_monthly')
+        .in('group_key', keysToHide);
+    }
+  }
+
   revalidatePath('/');
   revalidatePath('/keluarga');
 

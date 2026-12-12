@@ -20,6 +20,12 @@ const GOAL_OPTIONS = [
   { id: 'check_up', label: 'Cek kesehatan finansial' },
 ] as const;
 
+const SITUATION_OPTIONS = [
+  { id: 'has_children', label: 'Punya anak' },
+  { id: 'has_pets', label: 'Punya hewan peliharaan' },
+  { id: 'has_debt', label: 'Punya cicilan' },
+] as const;
+
 const ESTIMATE_OPTIONS = [
   { id: 'under_5m', label: 'Di bawah Rp5 juta' },
   { id: '5m_to_15m', label: 'Rp5 juta - Rp15 juta' },
@@ -38,6 +44,7 @@ export function GuidedOnboardingFlow({ userLabel }: GuidedOnboardingFlowProps) {
   const [askHouseholdName, setAskHouseholdName] = useState(false);
   const [customName, setCustomName] = useState('');
   const [primaryGoals, setPrimaryGoals] = useState<string[]>([]);
+  const [situations, setSituations] = useState<string[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const submitLockRef = useRef(false);
@@ -84,6 +91,15 @@ export function GuidedOnboardingFlow({ userLabel }: GuidedOnboardingFlowProps) {
       prev.includes(goalId)
         ? prev.filter((id) => id !== goalId)
         : [...prev, goalId],
+    );
+  }
+
+  function toggleSituation(situationId: string) {
+    markInteracted();
+    setSituations((prev) =>
+      prev.includes(situationId)
+        ? prev.filter((id) => id !== situationId)
+        : [...prev, situationId],
     );
   }
 
@@ -251,6 +267,34 @@ export function GuidedOnboardingFlow({ userLabel }: GuidedOnboardingFlowProps) {
             })}
           </div>
 
+          <div className="space-y-2 pt-2">
+            <p className="text-xs font-medium text-text-secondary">
+              Situasi kamu saat ini? (Opsional, biar pos yang nggak relevan nggak
+              menuhin layar)
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {SITUATION_OPTIONS.map((item) => {
+                const selected = situations.includes(item.id);
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => toggleSituation(item.id)}
+                    aria-pressed={selected}
+                    className={[
+                      'min-h-[44px] rounded-[var(--radius-control)] border px-3.5 py-2 text-xs font-semibold transition-colors',
+                      selected
+                        ? 'border-accent bg-[#EFF6FF] text-accent'
+                        : 'border-border bg-surface text-text-primary hover:border-border-strong',
+                    ].join(' ')}
+                  >
+                    {item.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           <div className="flex gap-2 pt-1">
             <button
               type="button"
@@ -297,6 +341,7 @@ export function GuidedOnboardingFlow({ userLabel }: GuidedOnboardingFlowProps) {
                       mode,
                       name: resolvedName,
                       primaryGoals,
+                      situations,
                       trackingCadence: null,
                       monthlyEstimateRange: opt.id,
                       skipped: false,
