@@ -22,6 +22,7 @@ interface CatMascotProps {
   size?: CatMascotSize;
   interactive?: boolean;
   floating?: boolean;
+  autonomous?: boolean;
   priority?: boolean;
   onInteract?: () => void;
   className?: string;
@@ -78,6 +79,43 @@ const SIZE_CLASSES: Record<CatMascotSize, string> = {
   lg: 'h-36',
 };
 
+const AUTONOMOUS_SEQUENCE: ReadonlyArray<{
+  state: CatMascotState;
+  durationMs: number;
+}> = [
+  { state: 'greeting', durationMs: 3600 },
+  { state: 'walking', durationMs: 5200 },
+  { state: 'stretching', durationMs: 2200 },
+  { state: 'yawning', durationMs: 2600 },
+  { state: 'lounging', durationMs: 3800 },
+  { state: 'sleeping', durationMs: 4800 },
+];
+
+let spritesPreloaded = false;
+
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
+}
+
+function getIdleMotionClass(state: CatMascotState): string {
+  switch (state) {
+    case 'walking':
+      return 'cat-patrol';
+    case 'greeting':
+      return 'cat-greet';
+    case 'sleeping':
+      return 'cat-sleep';
+    case 'stretching':
+    case 'yawning':
+    case 'lounging':
+      return 'cat-breathe';
+  }
+}
+
 function getStaticSrc(state: CatMascotState): string {
   switch (state) {
     case 'greeting':
@@ -104,11 +142,13 @@ export function CatMascot({
   size = 'md',
   interactive = false,
   floating = false,
+  autonomous = false,
   priority = false,
   onInteract,
   className = '',
 }: CatMascotProps) {
   const [frameIndex, setFrameIndex] = useState(0);
+  const [autoIndex, setAutoIndex] = useState(0);
   const [pokeCount, setPokeCount] = useState(0);
   const [showBubble, setShowBubble] = useState(false);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
@@ -130,26 +170,50 @@ export function CatMascot({
     hasDragged: boolean;
   } | null>(null);
 
+  const activeState: CatMascotState = autonomous
+    ? AUTONOMOUS_SEQUENCE[autoIndex % AUTONOMOUS_SEQUENCE.length].state
+    : state;
+
   useEffect(() => {
-    if (state !== 'walking' && state !== 'stretching') {
+    if (spritesPreloaded || typeof window === 'undefined' || typeof Image === 'undefined') {
+      return;
+    }
+    spritesPreloaded = true;
+    for (const url of Object.keys(SPRITE_DIMENSIONS)) {
+      const img = new Image();
+      img.src = url;
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!autonomous || isDragging || prefersReducedMotion()) {
       return;
     }
 
-    if (
-      typeof window !== 'undefined' &&
-      typeof window.matchMedia === 'function' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    ) {
+    const current = AUTONOMOUS_SEQUENCE[autoIndex % AUTONOMOUS_SEQUENCE.length];
+    const timer = window.setTimeout(() => {
+      setAutoIndex((prev) => (prev + 1) % AUTONOMOUS_SEQUENCE.length);
+    }, current.durationMs);
+
+    return () => window.clearTimeout(timer);
+  }, [autonomous, autoIndex, isDragging]);
+
+  useEffect(() => {
+    if (activeState !== 'walking' && activeState !== 'stretching') {
       return;
     }
 
-    const intervalMs = state === 'walking' ? 170 : 750;
+    if (prefersReducedMotion()) {
+      return;
+    }
+
+    const intervalMs = activeState === 'walking' ? 140 : 480;
     const timer = window.setInterval(() => {
       setFrameIndex((prev) => prev + 1);
     }, intervalMs);
 
     return () => window.clearInterval(timer);
-  }, [state]);
+  }, [activeState]);
 
   useEffect(() => {
     if (!showBubble) return;
@@ -159,10 +223,10 @@ export function CatMascot({
     return () => window.clearTimeout(timer);
   }, [showBubble, pokeCount]);
 
-  let src = getStaticSrc(state);
-  if (state === 'walking') {
+  let src = getStaticSrc(activeState);
+  if (activeState === 'walking') {
     src = WALK_FRAMES[frameIndex % WALK_FRAMES.length];
-  } else if (state === 'stretching') {
+  } else if (activeState === 'stretching') {
     src = STRETCH_FRAMES[frameIndex % STRETCH_FRAMES.length];
   }
 
@@ -175,6 +239,9 @@ export function CatMascot({
     if (suppressNextClickRef.current) {
       suppressNextClickRef.current = false;
       return;
+    }
+    if (autonomous) {
+      setAutoIndex(0);
     }
     setPokeCount((prev) => prev + 1);
     setShowBubble(true);
@@ -247,15 +314,11 @@ export function CatMascot({
   };
 
   const motionClass =
-    state === 'walking'
-      ? 'cat-patrol'
-      : pokeCount > 0 && showBubble
-        ? 'cat-pop'
-        : '';
+    pokeCount > 0 && showBubble ? 'cat-pop' : getIdleMotionClass(activeState);
 
   const imgElement = (
     <div
-      data-mascot-state={state}
+      data-mascot-state={activeState}
       className={[
         'relative inline-flex items-end justify-center',
         SIZE_CLASSES[size],
@@ -272,7 +335,7 @@ export function CatMascot({
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src={src}
-        alt={STATE_ALT[state]}
+        alt={STATE_ALT[activeState]}
         width={dims.width}
         height={dims.height}
         fetchPriority={priority ? 'high' : undefined}

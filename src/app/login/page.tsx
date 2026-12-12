@@ -139,7 +139,14 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
         </section>
       </main>
 
-      <CatMascot state="greeting" size="md" interactive floating priority />
+      <CatMascot
+        state="greeting"
+        size="md"
+        interactive
+        floating
+        autonomous
+        priority
+      />
     </div>
   );
 }

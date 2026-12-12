@@ -70,28 +70,53 @@
 
 @keyframes finplannr-cat-breathe {
   0%, 100% {
-    transform: translateY(0) scaleY(1);
+    transform: translateY(0) scale(1, 1);
   }
   50% {
-    transform: translateY(-2px) scaleY(1.025);
+    transform: translateY(-3px) scale(1.015, 1.03);
+  }
+}
+
+@keyframes finplannr-cat-greet {
+  0%, 100% {
+    transform: translateY(0) rotate(0deg);
+  }
+  25% {
+    transform: translateY(-4px) rotate(-2.5deg);
+  }
+  75% {
+    transform: translateY(-2px) rotate(2.5deg);
+  }
+}
+
+@keyframes finplannr-cat-sleep {
+  0%, 100% {
+    transform: translateY(0) scale(1, 1);
+  }
+  50% {
+    transform: translateY(-1.5px) scale(1.025, 0.975);
   }
 }
 
 @keyframes finplannr-cat-patrol {
   0% {
-    transform: translateX(-44px) scaleX(1);
+    transform: translateX(-32px) scaleX(1);
+    animation-timing-function: ease-in-out;
   }
-  46% {
-    transform: translateX(44px) scaleX(1);
+  44% {
+    transform: translateX(18px) scaleX(1);
+    animation-timing-function: ease-out;
   }
   50% {
-    transform: translateX(44px) scaleX(-1);
+    transform: translateX(18px) scaleX(-1);
+    animation-timing-function: ease-in-out;
   }
-  96% {
-    transform: translateX(-44px) scaleX(-1);
+  94% {
+    transform: translateX(-32px) scaleX(-1);
+    animation-timing-function: ease-out;
   }
   100% {
-    transform: translateX(-44px) scaleX(1);
+    transform: translateX(-32px) scaleX(1);
   }
 }
 
@@ -111,8 +136,16 @@
   animation: finplannr-cat-breathe 2.6s ease-in-out infinite;
 }
 
+.cat-greet {
+  animation: finplannr-cat-greet 2.4s ease-in-out infinite;
+}
+
+.cat-sleep {
+  animation: finplannr-cat-sleep 3.4s ease-in-out infinite;
+}
+
 .cat-patrol {
-  animation: finplannr-cat-patrol 4.4s linear infinite;
+  animation: finplannr-cat-patrol 4.6s infinite;
 }
 
 .cat-pop {

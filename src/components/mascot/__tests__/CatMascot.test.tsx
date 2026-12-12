@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { CatMascot } from '../CatMascot';
 
 afterEach(() => {
@@ -75,5 +75,51 @@ describe('CatMascot', () => {
 
     expect(wrapper.style.transform).not.toBe('translate3d(0px, 0px, 0)');
     expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('cycles autonomously through walking, stretching, yawning, lounging, and sleeping when idle', () => {
+    vi.useFakeTimers();
+    const { container } = render(<CatMascot state="greeting" autonomous />);
+
+    expect(
+      container.querySelector('[data-mascot-state="greeting"]'),
+    ).toBeTruthy();
+
+    act(() => {
+      vi.advanceTimersByTime(3600);
+    });
+    expect(
+      container.querySelector('[data-mascot-state="walking"]'),
+    ).toBeTruthy();
+
+    act(() => {
+      vi.advanceTimersByTime(5200);
+    });
+    expect(
+      container.querySelector('[data-mascot-state="stretching"]'),
+    ).toBeTruthy();
+
+    act(() => {
+      vi.advanceTimersByTime(2200);
+    });
+    expect(
+      container.querySelector('[data-mascot-state="yawning"]'),
+    ).toBeTruthy();
+
+    act(() => {
+      vi.advanceTimersByTime(2600);
+    });
+    expect(
+      container.querySelector('[data-mascot-state="lounging"]'),
+    ).toBeTruthy();
+
+    act(() => {
+      vi.advanceTimersByTime(3800);
+    });
+    expect(
+      container.querySelector('[data-mascot-state="sleeping"]'),
+    ).toBeTruthy();
+
+    vi.useRealTimers();
   });
 });
