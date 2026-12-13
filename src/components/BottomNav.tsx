@@ -171,7 +171,7 @@ export function BottomNav() {
     <>
       <nav
         aria-label="Navigasi utama"
-        className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface shadow-[0_-1px_8px_rgba(15,23,42,0.04)]"
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface shadow-[0_-1px_8px_rgba(15,23,42,0.04)] md:hidden"
       >
         <div className="mx-auto grid max-w-md grid-cols-5 items-center gap-1 px-2 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))]">
           {LEFT_TABS.map((tab) => (

@@ -1261,7 +1261,8 @@ export function CashflowView({
             onDeletePos={handleDirectSoftDelete}
           />
         ) : (
-          <>
+          <div className="space-y-4 lg:grid lg:grid-cols-12 lg:items-start lg:gap-6 lg:space-y-0">
+            <div className="space-y-4 lg:col-span-5">
         {/* Navy Hero Card: Sisa Cashflow + Segmented Allocation Bar */}
         <section
           aria-label="Ringkasan cashflow"
@@ -1481,6 +1482,9 @@ export function CashflowView({
             </p>
           )}
         </section>
+            </div>
+
+            <div className="space-y-4 lg:col-span-7">
 
         {/* Visible Category Accordions */}
         {visibleCategories.length === 0 ? (
@@ -1855,7 +1859,8 @@ export function CashflowView({
             </button>
           </div>
         )}
-          </>
+            </div>
+          </div>
         )}
 
         {/* Hidden Categories Section */}

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { AppShell } from '../AppShell';
 
@@ -53,11 +53,20 @@ describe('AppShell, BottomNav & AddTransactionSheet', () => {
     });
     expect(keluargaLink.getAttribute('href')).toBe('/keluarga');
 
-    const beranda = screen.getByRole('link', { name: 'Beranda' });
-    const cashflow = screen.getByRole('link', { name: 'Cashflow' });
-    const kekayaan = screen.getByRole('link', { name: 'Kekayaan' });
-    const checkUp = screen.getByRole('link', { name: 'Check Up' });
-    const addButton = screen.getByRole('button', { name: 'Catat transaksi baru' });
+    const mobileNav = within(
+      screen.getByRole('navigation', { name: 'Navigasi utama' }),
+    );
+    const beranda = mobileNav.getByRole('link', { name: 'Beranda' });
+    const cashflow = mobileNav.getByRole('link', { name: 'Cashflow' });
+    const kekayaan = mobileNav.getByRole('link', { name: 'Kekayaan' });
+    const checkUp = mobileNav.getByRole('link', { name: 'Check Up' });
+    const addButton = mobileNav.getByRole('button', {
+      name: 'Catat transaksi baru',
+    });
+
+    expect(
+      screen.getByRole('navigation', { name: 'Menu utama desktop' }),
+    ).toBeTruthy();
 
     expect(beranda.getAttribute('href')).toBe('/');
     expect(cashflow.getAttribute('href')).toBe('/cashflow');

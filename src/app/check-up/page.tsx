@@ -150,7 +150,10 @@ export default async function CheckUpPage({ searchParams }: CheckUpPageProps) {
         )}
 
         {/* All 8 Ratios (prioritized by onboarding goals, then kurang -> aman -> uncomputable) */}
-        <section aria-label="Daftar 8 rasio keuangan" className="space-y-3">
+        <section
+          aria-label="Daftar 8 rasio keuangan"
+          className="grid grid-cols-1 gap-3 md:grid-cols-2"
+        >
           {sortedRatios.map((ratio) => (
             <CheckUpRatioCard
               key={ratio.id}
