@@ -90,7 +90,10 @@ export async function createWallet(
     };
   }
 
-  const scope: OwnershipScope = input.scope === 'personal' ? 'personal' : 'shared';
+  const scope: OwnershipScope =
+    input.scope === 'personal' || input.scope === 'balance_only'
+      ? input.scope
+      : 'shared';
 
   let { data: inserted, error: insertError } = await supabase
     .from('wallets')
@@ -101,7 +104,7 @@ export async function createWallet(
       balance: initialBalance,
       version: 1,
       scope,
-      owner_user_id: scope === 'personal' ? context.userId : null,
+      owner_user_id: scope === 'shared' ? null : context.userId,
     })
     .select(`${WALLET_COLUMNS}, scope, owner_user_id`)
     .single();

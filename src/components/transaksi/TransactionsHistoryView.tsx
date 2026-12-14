@@ -1,9 +1,10 @@
 'use client';
 
 import Link from 'next/link';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useTransition } from 'react';
 import { AppShell } from '@/components/AppShell';
 import { formatShortIndonesianDate } from '@/lib/finance/format-helpers';
+import { deleteTransaction } from '@/lib/actions/transactions';
 import type { TransactionKind } from '@/lib/actions/transactions-rules';
 import type { OwnershipScope, WalletDTO } from '@/lib/actions/wallets-rules';
 import type { TransactionHistoryItem } from '@/lib/finance/transactions-loader';
@@ -78,12 +79,42 @@ function getTxAmountDisplay(tx: TransactionHistoryItem): {
 export function TransactionsHistoryView({
   householdName,
   wallets,
-  transactions,
+  transactions: initialTransactions,
 }: TransactionsHistoryViewProps) {
+  const [transactions, setTransactions] =
+    useState<TransactionHistoryItem[]>(initialTransactions);
   const [query, setQuery] = useState('');
   const [kindFilter, setKindFilter] = useState<'all' | TransactionKind>('all');
   const [scopeFilter, setScopeFilter] = useState<'all' | OwnershipScope>('all');
   const [walletFilter, setWalletFilter] = useState<string>('all');
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{
+    type: 'success' | 'error';
+    message: string;
+  } | null>(null);
+  const [isPending, startTransition] = useTransition();
+
+  function handleConfirmDelete(txId: string) {
+    if (isPending || deletingId) return;
+    setFeedback(null);
+    setDeletingId(txId);
+
+    startTransition(async () => {
+      const res = await deleteTransaction(txId);
+      setDeletingId(null);
+      setConfirmDeleteId(null);
+      if (!res.ok) {
+        setFeedback({ type: 'error', message: res.error });
+        return;
+      }
+      setTransactions((prev) => prev.filter((item) => item.id !== txId));
+      setFeedback({
+        type: 'success',
+        message: 'Transaksi dihapus dan saldo dompet dikembalikan.',
+      });
+    });
+  }
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -128,6 +159,19 @@ export function TransactionsHistoryView({
       }
     >
       <div className="space-y-4">
+        {feedback && (
+          <div
+            role="status"
+            className={`rounded-[var(--radius-control)] border px-4 py-3 text-xs font-medium ${
+              feedback.type === 'error'
+                ? 'border-danger/30 bg-danger-soft text-danger'
+                : 'border-success/30 bg-success-soft text-success'
+            }`}
+          >
+            {feedback.message}
+          </div>
+        )}
+
         {/* Summary Totals */}
         <section
           aria-label="Ringkasan mutasi"
@@ -298,14 +342,53 @@ export function TransactionsHistoryView({
                       {metaParts.join(' · ')}
                     </p>
                   </div>
-                  <span
-                    className={[
-                      'shrink-0 text-sm font-bold tabular-nums',
-                      display.toneClass,
-                    ].join(' ')}
-                  >
-                    {display.text}
-                  </span>
+                  <div className="flex shrink-0 items-center gap-3">
+                    <span
+                      className={[
+                        'text-sm font-bold tabular-nums',
+                        display.toneClass,
+                      ].join(' ')}
+                    >
+                      {display.text}
+                    </span>
+
+                    {(tx.kind === 'income' ||
+                      tx.kind === 'expense' ||
+                      tx.kind === 'transfer') && (
+                      <div className="flex items-center gap-1.5">
+                        {confirmDeleteId === tx.id ? (
+                          <>
+                            <button
+                              type="button"
+                              disabled={isPending || deletingId === tx.id}
+                              onClick={() => handleConfirmDelete(tx.id)}
+                              className="rounded-full bg-danger px-2.5 py-1 text-[11px] font-semibold text-white disabled:opacity-50"
+                            >
+                              {deletingId === tx.id ? '...' : 'Ya'}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isPending || deletingId === tx.id}
+                              onClick={() => setConfirmDeleteId(null)}
+                              className="rounded-full border border-border px-2 py-1 text-[11px] font-semibold text-text-secondary"
+                            >
+                              Batal
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={isPending || Boolean(deletingId)}
+                            onClick={() => setConfirmDeleteId(tx.id)}
+                            aria-label={`Hapus transaksi ${getTxTitle(tx)}`}
+                            className="text-[11px] font-semibold text-text-secondary hover:text-danger disabled:opacity-40"
+                          >
+                            Hapus
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
                 </div>
               );
             })}

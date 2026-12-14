@@ -7,6 +7,8 @@ import {
   cleanWalletName,
   hasDuplicateWalletName,
   type OwnershipScope,
+  WALLET_SCOPE_HINTS,
+  WALLET_SCOPE_LABELS,
   WALLET_TYPE_LABELS,
   type WalletDTO,
   type WalletType,
@@ -83,7 +85,7 @@ function AddWalletSheetContent({
         name: cleaned,
         type,
         initialBalance,
-        ...(scope === 'personal' ? { scope } : {}),
+        ...(scope !== 'shared' ? { scope } : {}),
       });
 
       if (!result.ok || !result.wallet) {
@@ -222,35 +224,33 @@ function AddWalletSheetContent({
 
           <div>
             <span className="mb-1.5 block text-xs font-medium text-text-secondary">
-              Kepemilikan dompet
+              Privasi dompet (untuk pasangan)
             </span>
             <div
               role="group"
-              aria-label="Kepemilikan dompet"
-              className="grid grid-cols-2 gap-1.5 rounded-[var(--radius-control)] border border-border bg-canvas p-1"
+              aria-label="Privasi dompet"
+              className="grid grid-cols-3 gap-1.5 rounded-[var(--radius-control)] border border-border bg-canvas p-1"
             >
-              {(
-                [
-                  { id: 'shared', label: 'Bersama' },
-                  { id: 'personal', label: 'Pribadi' },
-                ] as const
-              ).map((opt) => (
+              {(['shared', 'balance_only', 'personal'] as const).map((opt) => (
                 <button
-                  key={opt.id}
+                  key={opt}
                   type="button"
-                  aria-pressed={scope === opt.id}
-                  onClick={() => setScope(opt.id)}
+                  aria-pressed={scope === opt}
+                  onClick={() => setScope(opt)}
                   className={[
-                    'min-h-[40px] rounded-[7px] text-xs font-semibold transition-colors',
-                    scope === opt.id
+                    'min-h-[40px] rounded-[7px] px-2 text-xs font-semibold transition-colors',
+                    scope === opt
                       ? 'bg-surface text-accent shadow-xs'
                       : 'text-text-secondary hover:text-text-primary',
                   ].join(' ')}
                 >
-                  {opt.label}
+                  {WALLET_SCOPE_LABELS[opt]}
                 </button>
               ))}
             </div>
+            <p className="mt-1.5 text-xs text-text-secondary">
+              {WALLET_SCOPE_HINTS[scope]}
+            </p>
           </div>
 
           <RupiahInput

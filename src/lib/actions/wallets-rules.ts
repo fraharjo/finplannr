@@ -1,5 +1,17 @@
 export type WalletType = 'cash' | 'bank' | 'ewallet';
-export type OwnershipScope = 'shared' | 'personal';
+export type OwnershipScope = 'shared' | 'balance_only' | 'personal';
+
+export const WALLET_SCOPE_LABELS: Record<OwnershipScope, string> = {
+  shared: 'Bersama',
+  balance_only: 'Saldo saja',
+  personal: 'Pribadi',
+};
+
+export const WALLET_SCOPE_HINTS: Record<OwnershipScope, string> = {
+  shared: 'Pasangan bisa lihat saldo dan riwayat transaksi.',
+  balance_only: 'Pasangan bisa lihat nama dompet dan saldo, tanpa transaksi.',
+  personal: 'Hanya kamu yang bisa lihat dompet, saldo, dan transaksinya.',
+};
 
 export interface WalletDTO {
   id: string;

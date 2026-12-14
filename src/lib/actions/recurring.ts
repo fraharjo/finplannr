@@ -175,6 +175,53 @@ export async function recordRecurringBillPayment(
 
   const bill = existing as RawRecurringRow;
   const { periodKey } = getCurrentJakartaPeriod();
+
+  if (
+    bill.total_installments !== null &&
+    bill.paid_installments >= bill.total_installments
+  ) {
+    return { ok: false, message: 'Cicilan ini sudah lunas seluruh tenornya.' };
+  }
+
+  if (bill.last_paid_period === periodKey) {
+    return {
+      ok: false,
+      message: 'Tagihan ini sudah dicatat lunas untuk bulan ini.',
+    };
+  }
+
+  const nextPaidInstallments =
+    bill.total_installments !== null
+      ? Math.min(bill.total_installments, bill.paid_installments + 1)
+      : bill.paid_installments + 1;
+
+  // Atomically claim this period BEFORE mutating wallet balance to prevent double-charge on rapid/parallel clicks
+  const { data: claimed, error: claimError } = await ctx.supabase
+    .from('recurring_bills')
+    .update({
+      last_paid_period: periodKey,
+      paid_installments: nextPaidInstallments,
+    })
+    .eq('id', billId)
+    .eq('household_id', ctx.householdId)
+    .or(`last_paid_period.is.null,last_paid_period.neq.${periodKey}`)
+    .select(RECURRING_COLUMNS)
+    .maybeSingle();
+
+  if (claimError) {
+    return {
+      ok: false,
+      message: `Gagal memperbarui status tagihan: ${claimError.message}`,
+    };
+  }
+
+  if (!claimed) {
+    return {
+      ok: false,
+      message: 'Tagihan ini sudah dicatat lunas untuk bulan ini.',
+    };
+  }
+
   const effectiveWalletId =
     overrideWalletId && isValidUuid(overrideWalletId)
       ? overrideWalletId
@@ -201,6 +248,16 @@ export async function recordRecurringBillPayment(
     );
 
     if (!txRes.ok) {
+      // Roll back the claimed period if wallet recording failed
+      await ctx.supabase
+        .from('recurring_bills')
+        .update({
+          last_paid_period: bill.last_paid_period,
+          paid_installments: bill.paid_installments,
+        })
+        .eq('id', billId)
+        .eq('household_id', ctx.householdId);
+
       return {
         ok: false,
         message: txRes.error ?? 'Gagal mencatat transaksi ke dompet.',
@@ -208,33 +265,10 @@ export async function recordRecurringBillPayment(
     }
   }
 
-  const nextPaidInstallments =
-    bill.total_installments !== null
-      ? Math.min(bill.total_installments, bill.paid_installments + 1)
-      : bill.paid_installments + 1;
-
-  const { data: updated, error: updateError } = await ctx.supabase
-    .from('recurring_bills')
-    .update({
-      last_paid_period: periodKey,
-      paid_installments: nextPaidInstallments,
-    })
-    .eq('id', billId)
-    .eq('household_id', ctx.householdId)
-    .select(RECURRING_COLUMNS)
-    .single();
-
-  if (updateError || !updated) {
-    return {
-      ok: false,
-      message: `Gagal memperbarui status tagihan: ${updateError?.message ?? 'Kesalahan tidak diketahui'}`,
-    };
-  }
-
   revalidatePath('/rutin');
   revalidatePath('/transaksi');
   revalidatePath('/');
-  return { ok: true, bill: mapRecurringRow(updated as RawRecurringRow) };
+  return { ok: true, bill: mapRecurringRow(claimed as RawRecurringRow) };
 }
 
 export async function deleteRecurringBill(

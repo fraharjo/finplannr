@@ -1092,3 +1092,105 @@ export async function adjustWalletBalance(
     transaction: tx,
   };
 }
+
+/**
+ * Deletes an income, expense, or transfer transaction and reverses its wallet balance impact.
+ * Deletes the transaction row first so concurrent delete calls cannot double-refund a wallet.
+ */
+export async function deleteTransaction(
+  transactionId: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!isValidUuid(transactionId)) {
+    return { ok: false, error: 'ID transaksi tidak valid.' };
+  }
+
+  const context = await getCallerContext();
+  if ('error' in context) {
+    return { ok: false, error: context.error };
+  }
+  const { supabase, householdId } = context;
+
+  const { data: txRow, error: fetchError } = await supabase
+    .from('transactions')
+    .select('id, kind, amount, admin_fee, wallet_id, target_wallet_id')
+    .eq('id', transactionId)
+    .eq('household_id', householdId)
+    .maybeSingle();
+
+  if (fetchError || !txRow) {
+    return {
+      ok: false,
+      error: fetchError
+        ? 'Gagal membaca transaksi.'
+        : 'Transaksi tidak ditemukan atau sudah dihapus.',
+    };
+  }
+
+  const kind = txRow.kind as TransactionKind;
+  if (kind !== 'income' && kind !== 'expense' && kind !== 'transfer') {
+    return {
+      ok: false,
+      error: 'Jenis transaksi ini tidak dapat dihapus langsung dari riwayat.',
+    };
+  }
+
+  const { data: deleted, error: deleteError } = await supabase
+    .from('transactions')
+    .delete()
+    .eq('id', transactionId)
+    .eq('household_id', householdId)
+    .select('id')
+    .maybeSingle();
+
+  if (deleteError || !deleted) {
+    return {
+      ok: false,
+      error: 'Gagal menghapus transaksi. Mungkin sudah dihapus sebelumnya.',
+    };
+  }
+
+  const amount = toInt(txRow.amount as number | string);
+  const adminFee = toInt((txRow.admin_fee as number | string | null) ?? 0);
+  const walletId = (txRow.wallet_id as string | null) ?? null;
+  const targetWalletId = (txRow.target_wallet_id as string | null) ?? null;
+
+  if (walletId) {
+    const wallet = await fetchWalletById(supabase, walletId, householdId);
+    if (wallet) {
+      let nextBalance = wallet.balance;
+      if (kind === 'income') {
+        nextBalance = Math.max(0, wallet.balance - amount);
+      } else if (kind === 'expense') {
+        nextBalance = wallet.balance + amount;
+      } else if (kind === 'transfer') {
+        nextBalance = wallet.balance + amount + adminFee;
+      }
+      await updateWalletBalanceWithVersion(supabase, {
+        walletId: wallet.id,
+        householdId,
+        nextBalance,
+        expectedVersion: wallet.version,
+      });
+    }
+  }
+
+  if (kind === 'transfer' && targetWalletId) {
+    const targetWallet = await fetchWalletById(
+      supabase,
+      targetWalletId,
+      householdId,
+    );
+    if (targetWallet) {
+      await updateWalletBalanceWithVersion(supabase, {
+        walletId: targetWallet.id,
+        householdId,
+        nextBalance: Math.max(0, targetWallet.balance - amount),
+        expectedVersion: targetWallet.version,
+      });
+    }
+  }
+
+  revalidateFinancePaths();
+  revalidatePath('/transaksi');
+  return { ok: true };
+}
