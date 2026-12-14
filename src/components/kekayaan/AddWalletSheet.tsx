@@ -6,6 +6,7 @@ import { createWallet } from '@/lib/actions/wallets';
 import {
   cleanWalletName,
   hasDuplicateWalletName,
+  type OwnershipScope,
   WALLET_TYPE_LABELS,
   type WalletDTO,
   type WalletType,
@@ -33,6 +34,7 @@ function AddWalletSheetContent({
   const closeButtonRef = useRef<HTMLButtonElement>(null);
 
   const [type, setType] = useState<WalletType>(initialType);
+  const [scope, setScope] = useState<OwnershipScope>('shared');
   const [name, setName] = useState('');
   const [initialBalance, setInitialBalance] = useState(0);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -81,6 +83,7 @@ function AddWalletSheetContent({
         name: cleaned,
         type,
         initialBalance,
+        ...(scope === 'personal' ? { scope } : {}),
       });
 
       if (!result.ok || !result.wallet) {
@@ -215,6 +218,39 @@ function AddWalletSheetContent({
             <p className="mt-1.5 text-xs text-text-secondary">
               Gunakan nama panggilan saja. Jangan masukkan nomor rekening, nomor kartu, atau PIN.
             </p>
+          </div>
+
+          <div>
+            <span className="mb-1.5 block text-xs font-medium text-text-secondary">
+              Kepemilikan dompet
+            </span>
+            <div
+              role="group"
+              aria-label="Kepemilikan dompet"
+              className="grid grid-cols-2 gap-1.5 rounded-[var(--radius-control)] border border-border bg-canvas p-1"
+            >
+              {(
+                [
+                  { id: 'shared', label: 'Bersama' },
+                  { id: 'personal', label: 'Pribadi' },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  aria-pressed={scope === opt.id}
+                  onClick={() => setScope(opt.id)}
+                  className={[
+                    'min-h-[40px] rounded-[7px] text-xs font-semibold transition-colors',
+                    scope === opt.id
+                      ? 'bg-surface text-accent shadow-xs'
+                      : 'text-text-secondary hover:text-text-primary',
+                  ].join(' ')}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
           </div>
 
           <RupiahInput

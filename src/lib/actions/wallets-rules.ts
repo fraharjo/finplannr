@@ -1,4 +1,5 @@
 export type WalletType = 'cash' | 'bank' | 'ewallet';
+export type OwnershipScope = 'shared' | 'personal';
 
 export interface WalletDTO {
   id: string;
@@ -8,6 +9,8 @@ export interface WalletDTO {
   balance: number;
   version: number;
   updatedAt: string;
+  scope?: OwnershipScope;
+  ownerUserId?: string | null;
 }
 
 export const WALLET_TYPE_LABELS: Record<WalletType, string> = {

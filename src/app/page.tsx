@@ -472,20 +472,37 @@ export default async function BerandaPage() {
           )}
         </section>
 
-        {/* Tujuan Keuangan Quick Card */}
-        <section className="rounded-[var(--radius-card)] border border-border bg-surface p-4 shadow-xs">
-          <div className="flex items-center justify-between gap-3">
+        {/* Tujuan Keuangan & Tagihan Rutin Quick Cards */}
+        <section className="grid gap-3 sm:grid-cols-2">
+          <div className="flex items-center justify-between gap-3 rounded-[var(--radius-card)] border border-border bg-surface p-4 shadow-xs">
             <div className="min-w-0">
               <h2 className="text-sm font-bold text-text-primary">
                 Tujuan Keuangan
               </h2>
               <p className="mt-0.5 text-xs text-text-secondary">
-                Pantau target Dana Darurat, DP rumah, atau liburan beserta estimasi tabungan bulanannya.
+                Target Dana Darurat, DP rumah, & tabungan bulanan.
               </p>
             </div>
             <Link
               href="/goals"
               className="inline-flex min-h-[40px] shrink-0 items-center rounded-full bg-accent px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[#1E338C]"
+            >
+              Buka →
+            </Link>
+          </div>
+
+          <div className="flex items-center justify-between gap-3 rounded-[var(--radius-card)] border border-border bg-surface p-4 shadow-xs">
+            <div className="min-w-0">
+              <h2 className="text-sm font-bold text-text-primary">
+                Tagihan & Cicilan
+              </h2>
+              <p className="mt-0.5 text-xs text-text-secondary">
+                Pengingat jatuh tempo, tenor cicilan, & catat 1-klik.
+              </p>
+            </div>
+            <Link
+              href="/rutin"
+              className="inline-flex min-h-[40px] shrink-0 items-center rounded-full border border-border bg-canvas px-3.5 text-xs font-semibold text-text-primary transition-colors hover:border-accent/40 hover:text-accent"
             >
               Buka →
             </Link>

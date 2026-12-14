@@ -5,7 +5,7 @@ import { useMemo, useState } from 'react';
 import { AppShell } from '@/components/AppShell';
 import { formatShortIndonesianDate } from '@/lib/finance/format-helpers';
 import type { TransactionKind } from '@/lib/actions/transactions-rules';
-import type { WalletDTO } from '@/lib/actions/wallets-rules';
+import type { OwnershipScope, WalletDTO } from '@/lib/actions/wallets-rules';
 import type { TransactionHistoryItem } from '@/lib/finance/transactions-loader';
 import { formatRupiah } from '@/lib/format/rupiah';
 
@@ -82,12 +82,14 @@ export function TransactionsHistoryView({
 }: TransactionsHistoryViewProps) {
   const [query, setQuery] = useState('');
   const [kindFilter, setKindFilter] = useState<'all' | TransactionKind>('all');
+  const [scopeFilter, setScopeFilter] = useState<'all' | OwnershipScope>('all');
   const [walletFilter, setWalletFilter] = useState<string>('all');
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return transactions.filter((tx) => {
       if (kindFilter !== 'all' && tx.kind !== kindFilter) return false;
+      if (scopeFilter !== 'all' && tx.scope !== scopeFilter) return false;
       if (walletFilter !== 'all' && tx.walletId !== walletFilter) return false;
       if (!q) return true;
       const haystack = [
@@ -100,7 +102,7 @@ export function TransactionsHistoryView({
         .toLowerCase();
       return haystack.includes(q);
     });
-  }, [transactions, query, kindFilter, walletFilter]);
+  }, [transactions, query, kindFilter, scopeFilter, walletFilter]);
 
   const totals = useMemo(() => {
     let income = 0;
@@ -183,11 +185,40 @@ export function TransactionsHistoryView({
                   {wallets.map((w) => (
                     <option key={w.id} value={w.id}>
                       {w.name}
+                      {w.scope === 'personal' ? ' (Pribadi)' : ''}
                     </option>
                   ))}
                 </select>
               </div>
             )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(
+              [
+                { id: 'all', label: 'Semua Kepemilikan' },
+                { id: 'shared', label: 'Bersama' },
+                { id: 'personal', label: 'Pribadi' },
+              ] as const
+            ).map((opt) => {
+              const active = scopeFilter === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setScopeFilter(opt.id)}
+                  className={[
+                    'min-h-[34px] rounded-full border px-3 text-[11px] font-semibold transition-colors',
+                    active
+                      ? 'border-accent bg-accent text-white'
+                      : 'border-border bg-canvas text-text-secondary hover:text-text-primary',
+                  ].join(' ')}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
           </div>
 
           <div className="flex flex-wrap gap-1.5">
@@ -253,9 +284,16 @@ export function TransactionsHistoryView({
                   className="flex items-center justify-between gap-3 px-4 py-3.5"
                 >
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-bold text-text-primary">
-                      {getTxTitle(tx)}
-                    </p>
+                    <div className="flex items-center gap-2">
+                      <p className="truncate text-sm font-bold text-text-primary">
+                        {getTxTitle(tx)}
+                      </p>
+                      {tx.scope === 'personal' && (
+                        <span className="shrink-0 rounded-full bg-canvas px-2 py-0.5 text-[10px] font-semibold text-accent">
+                          Pribadi
+                        </span>
+                      )}
+                    </div>
                     <p className="mt-0.5 truncate text-xs text-text-secondary">
                       {metaParts.join(' · ')}
                     </p>

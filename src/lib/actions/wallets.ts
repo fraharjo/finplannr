@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { isValidUuid } from './entries-rules';
 import {
   getCallerContext,
+  isMissingScopeColumnError,
   mapWalletRow,
   WALLET_COLUMNS,
   type RawWalletRow,
@@ -12,6 +13,7 @@ import {
   cleanWalletName,
   hasDuplicateWalletName,
   isValidWalletType,
+  type OwnershipScope,
   type WalletDTO,
   type WalletType,
 } from './wallets-rules';
@@ -20,6 +22,7 @@ export interface CreateWalletInput {
   name: string;
   type: WalletType;
   initialBalance?: number;
+  scope?: OwnershipScope;
 }
 
 export interface WalletMutationResult {
@@ -87,7 +90,9 @@ export async function createWallet(
     };
   }
 
-  const { data: inserted, error: insertError } = await supabase
+  const scope: OwnershipScope = input.scope === 'personal' ? 'personal' : 'shared';
+
+  let { data: inserted, error: insertError } = await supabase
     .from('wallets')
     .insert({
       household_id: householdId,
@@ -95,9 +100,27 @@ export async function createWallet(
       type: input.type,
       balance: initialBalance,
       version: 1,
+      scope,
+      owner_user_id: scope === 'personal' ? context.userId : null,
     })
-    .select(WALLET_COLUMNS)
+    .select(`${WALLET_COLUMNS}, scope, owner_user_id`)
     .single();
+
+  if (insertError && isMissingScopeColumnError(insertError)) {
+    const fallback = await supabase
+      .from('wallets')
+      .insert({
+        household_id: householdId,
+        name: cleanedName,
+        type: input.type,
+        balance: initialBalance,
+        version: 1,
+      })
+      .select(WALLET_COLUMNS)
+      .single();
+    inserted = fallback.data as typeof inserted;
+    insertError = fallback.error;
+  }
 
   if (insertError || !inserted) {
     return { ok: false, error: 'Gagal menambahkan dompet baru.' };

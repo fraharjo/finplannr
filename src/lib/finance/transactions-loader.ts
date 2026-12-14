@@ -1,4 +1,5 @@
 import {
+  isMissingScopeColumnError,
   mapWalletRow,
   toInt,
   WALLET_COLUMNS,
@@ -8,7 +9,10 @@ import type {
   PaymentMethod,
   TransactionKind,
 } from '@/lib/actions/transactions-rules';
-import type { WalletDTO } from '@/lib/actions/wallets-rules';
+import type {
+  OwnershipScope,
+  WalletDTO,
+} from '@/lib/actions/wallets-rules';
 import { createClient } from '@/lib/supabase/server';
 
 export interface TransactionHistoryItem {
@@ -23,6 +27,7 @@ export interface TransactionHistoryItem {
   walletName: string | null;
   targetWalletName: string | null;
   entryName: string | null;
+  scope: OwnershipScope;
 }
 
 export interface TransactionsPageData {
@@ -42,6 +47,7 @@ interface RawTxRow {
   wallet_id: string | null;
   target_wallet_id: string | null;
   entry_id: string | null;
+  scope?: 'shared' | 'personal' | null;
 }
 
 /**
@@ -79,8 +85,8 @@ export async function loadTransactionsPageData(): Promise<
 
   const [
     { data: household },
-    { data: walletRows, error: walletError },
-    { data: txRows, error: txError },
+    walletsRes,
+    txRes,
   ] = await Promise.all([
     supabase
       .from('households')
@@ -89,19 +95,50 @@ export async function loadTransactionsPageData(): Promise<
       .maybeSingle(),
     supabase
       .from('wallets')
-      .select(WALLET_COLUMNS)
+      .select(`${WALLET_COLUMNS}, scope, owner_user_id`)
       .eq('household_id', householdId)
       .order('created_at', { ascending: true }),
     supabase
       .from('transactions')
       .select(
-        'id, kind, payment_method, merchant_or_note, amount, admin_fee, tx_date, wallet_id, target_wallet_id, entry_id',
+        'id, kind, payment_method, merchant_or_note, amount, admin_fee, tx_date, wallet_id, target_wallet_id, entry_id, scope',
       )
       .eq('household_id', householdId)
       .order('tx_date', { ascending: false })
       .order('created_at', { ascending: false })
       .limit(200),
   ]);
+
+  let walletRows = walletsRes.data;
+  let walletError = walletsRes.error;
+  let txRows = txRes.data;
+  let txError = txRes.error;
+
+  if (
+    (walletError && isMissingScopeColumnError(walletError)) ||
+    (txError && isMissingScopeColumnError(txError))
+  ) {
+    const [fallbackWallets, fallbackTxs] = await Promise.all([
+      supabase
+        .from('wallets')
+        .select(WALLET_COLUMNS)
+        .eq('household_id', householdId)
+        .order('created_at', { ascending: true }),
+      supabase
+        .from('transactions')
+        .select(
+          'id, kind, payment_method, merchant_or_note, amount, admin_fee, tx_date, wallet_id, target_wallet_id, entry_id',
+        )
+        .eq('household_id', householdId)
+        .order('tx_date', { ascending: false })
+        .order('created_at', { ascending: false })
+        .limit(200),
+    ]);
+    walletRows = fallbackWallets.data as typeof walletRows;
+    walletError = fallbackWallets.error;
+    txRows = fallbackTxs.data as typeof txRows;
+    txError = fallbackTxs.error;
+  }
 
   if (walletError || txError) {
     throw new Error('Failed to load transactions history');
@@ -145,6 +182,7 @@ export async function loadTransactionsPageData(): Promise<
       ? (walletNameById.get(tx.target_wallet_id) ?? null)
       : null,
     entryName: tx.entry_id ? (entryNameById.get(tx.entry_id) ?? null) : null,
+    scope: tx.scope === 'personal' ? 'personal' : 'shared',
   }));
 
   return {
