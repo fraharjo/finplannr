@@ -27,6 +27,11 @@ const SIDEBAR_LINKS = [
     isActive: (p: string) => p.startsWith('/check-up'),
   },
   {
+    href: '/transaksi',
+    label: 'Transaksi',
+    isActive: (p: string) => p === '/transaksi',
+  },
+  {
     href: '/keluarga',
     label: 'Keluarga & Pengaturan',
     isActive: (p: string) => p.startsWith('/keluarga'),

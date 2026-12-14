@@ -167,6 +167,8 @@ export default async function BerandaPage() {
           />
         )}
 
+        <div className="space-y-4 lg:grid lg:grid-cols-12 lg:items-start lg:gap-6 lg:space-y-0">
+          <div className="space-y-4 lg:col-span-6">
         {/* Primary Focal Hero: Sisa Cashflow Bulan Ini (clickable card -> /cashflow) */}
         <section
           aria-label="Ringkasan cashflow bulan ini"
@@ -330,7 +332,9 @@ export default async function BerandaPage() {
             </div>
           </dl>
         </section>
+          </div>
 
+          <div className="space-y-4 lg:col-span-6">
         {/* 4 Key Financial Ratios + Resume & Check Up Links */}
         <section
           aria-label="Rasio keuangan utama"
@@ -414,12 +418,20 @@ export default async function BerandaPage() {
             <h2 className="text-base font-semibold text-text-primary">
               Transaksi Terakhir
             </h2>
-            <Link
-              href="/transaksi/baru"
-              className="inline-flex min-h-[44px] items-center px-1 text-xs font-semibold text-accent hover:underline"
-            >
-              Catat Baru
-            </Link>
+            <div className="flex items-center gap-3">
+              <Link
+                href="/transaksi"
+                className="inline-flex min-h-[44px] items-center px-1 text-xs font-semibold text-text-secondary hover:text-accent hover:underline"
+              >
+                Lihat semua
+              </Link>
+              <Link
+                href="/transaksi/baru"
+                className="inline-flex min-h-[44px] items-center px-1 text-xs font-semibold text-accent hover:underline"
+              >
+                Catat Baru
+              </Link>
+            </div>
           </div>
 
           {data.recentTransactions.length === 0 ? (
@@ -459,6 +471,8 @@ export default async function BerandaPage() {
             </ul>
           )}
         </section>
+          </div>
+        </div>
       </div>
     </AppShell>
   );

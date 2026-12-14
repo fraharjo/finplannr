@@ -72,6 +72,22 @@
   font-variant-numeric: tabular-nums;
 }
 
+@media print {
+  aside,
+  nav {
+    display: none !important;
+  }
+
+  body {
+    background-color: #ffffff !important;
+  }
+
+  main {
+    max-width: 100% !important;
+    padding: 0 !important;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

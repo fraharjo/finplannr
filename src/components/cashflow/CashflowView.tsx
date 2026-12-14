@@ -1383,7 +1383,7 @@ export function CashflowView({
                     />
                   )}
                 </div>
-                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-white/80 tabular-nums">
+                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-medium text-white/90 tabular-nums">
                   {rumahPct > 0 && <span>Pengeluaran {rumahPct}%</span>}
                   {cicilanPct > 0 && <span>Cicilan {cicilanPct}%</span>}
                   {nabungPct > 0 && <span>Nabung {nabungPct}%</span>}
@@ -1395,7 +1395,7 @@ export function CashflowView({
 
           <dl className="mt-4 grid grid-cols-3 gap-2 border-t border-white/15 pt-3">
             <div>
-              <dt className="text-[11px] text-white/70">Pemasukan</dt>
+              <dt className="text-xs text-white/85">Pemasukan</dt>
               <dd className="mt-0.5 text-xs font-bold text-white tabular-nums sm:text-sm">
                 {privacyMasked
                   ? 'Rp •••••'
@@ -1403,7 +1403,7 @@ export function CashflowView({
               </dd>
             </div>
             <div>
-              <dt className="text-[11px] text-white/70">Pengeluaran</dt>
+              <dt className="text-xs text-white/85">Pengeluaran</dt>
               <dd className="mt-0.5 text-xs font-bold text-white tabular-nums sm:text-sm">
                 {privacyMasked
                   ? 'Rp •••••'
@@ -1411,7 +1411,7 @@ export function CashflowView({
               </dd>
             </div>
             <div>
-              <dt className="text-[11px] text-white/70">Tabungan</dt>
+              <dt className="text-xs text-white/85">Tabungan</dt>
               <dd className="mt-0.5 text-xs font-bold text-white tabular-nums sm:text-sm">
                 {privacyMasked
                   ? 'Rp •••••'
@@ -1441,7 +1441,7 @@ export function CashflowView({
           {spendingPace && (
             <div className="mt-3 border-t border-white/15 pt-3">
               <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="font-medium text-white/75">
+                <span className="font-medium text-white/90">
                   Laju pengeluaran bulan ini
                 </span>
                 <span
@@ -1469,7 +1469,7 @@ export function CashflowView({
                   }}
                 />
               </div>
-              <p className="mt-1 text-[11px] text-white/70 tabular-nums">
+              <p className="mt-1.5 text-xs text-white/85 tabular-nums">
                 Realisasi Rp {formatRupiah(actualMonthlyExpenseTotal)} dari rencana Rp{' '}
                 {formatRupiah(summary.plannedMonthlyExpense)}
               </p>

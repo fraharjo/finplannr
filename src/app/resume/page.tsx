@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { AppShell } from '@/components/AppShell';
+import { PrintResumeButton } from '@/components/PrintResumeButton';
 import {
   buildPeriodQuery,
   clampPeriodParams,
@@ -98,7 +99,11 @@ export default async function ResumePage({ searchParams }: ResumePageProps) {
   ];
 
   return (
-    <AppShell title="Resume" subtitle={`${data.householdName} · ${periodLabel}`}>
+    <AppShell
+      title="Resume"
+      subtitle={`${data.householdName} · ${periodLabel}`}
+      headerAction={<PrintResumeButton />}
+    >
       <div className="space-y-4">
         {/* Section 1: Net Worth Breakdown (5 Neraca sections) */}
         <section
