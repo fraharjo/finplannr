@@ -43,12 +43,10 @@ afterEach(() => {
 });
 
 describe('GuidedOnboardingFlow', () => {
-  it('supports "Lewati / Atur manual" skip path immediately', async () => {
+  it('supports "Lewati" skip path immediately', async () => {
     render(<GuidedOnboardingFlow userLabel="Fadli" />);
 
-    fireEvent.click(
-      screen.getByRole('button', { name: /lewati \/ atur manual/i }),
-    );
+    fireEvent.click(screen.getByRole('button', { name: /lewati/i }));
 
     await waitFor(() => {
       expect(createGuidedHouseholdMock).toHaveBeenCalledWith({
@@ -65,19 +63,15 @@ describe('GuidedOnboardingFlow', () => {
     // Step 1: Solo
     fireEvent.click(screen.getByRole('button', { name: /diri sendiri dulu/i }));
 
-    // Step 2: Multi-select goals
+    // Step 2: Multi-select icon cards
     fireEvent.click(
-      screen.getByRole('button', { name: /rapihin pengeluaran bulanan/i }),
+      screen.getByRole('button', { name: /atur pengeluaran/i }),
     );
-    fireEvent.click(
-      screen.getByRole('button', { name: /bangun dana darurat/i }),
-    );
+    fireEvent.click(screen.getByRole('button', { name: /dana darurat/i }));
     fireEvent.click(screen.getByRole('button', { name: /lanjut/i }));
 
     // Step 3: Optional estimate submits directly
-    fireEvent.click(
-      screen.getByRole('button', { name: /rp5 juta - rp15 juta/i }),
-    );
+    fireEvent.click(screen.getByRole('button', { name: /rp5 – 15 juta/i }));
 
     await waitFor(() => {
       expect(createGuidedHouseholdMock).toHaveBeenCalledWith({
