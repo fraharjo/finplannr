@@ -11,6 +11,7 @@ import type {
   CashflowEntryDTO,
 } from '@/lib/actions/entries-rules';
 import { recordTransaction } from '@/lib/actions/transactions';
+import { parseQuickTransactionInput } from '@/lib/actions/quick-add-parser';
 import {
   normalizeTransactionMode,
   type TransactionFormMode,
@@ -127,6 +128,7 @@ export function NewTransactionView({
   );
 
   // Shared fields
+  const [quickAddText, setQuickAddText] = useState<string>('');
   const [amount, setAmount] = useState<number>(0);
   const [note, setNote] = useState<string>('');
   const [txDate, setTxDate] = useState<string>(defaultTxDate);
@@ -182,6 +184,38 @@ export function NewTransactionView({
       }))
       .filter((group) => group.items.length > 0);
   }, [cashflowCategories, cashflowEntries, mode, manualKind]);
+
+  const quickAddPreview = useMemo(() => {
+    if (!quickAddText.trim()) return null;
+    return parseQuickTransactionInput(
+      quickAddText,
+      wallets,
+      cashflowCategories,
+      cashflowEntries,
+    );
+  }, [quickAddText, wallets, cashflowCategories, cashflowEntries]);
+
+  function applyQuickAdd() {
+    if (!quickAddPreview) return;
+    setErrorMessage(null);
+    setSuccessMessage(null);
+    setManualKind(quickAddPreview.kind);
+    if (quickAddPreview.kind === 'expense' && quickAddPreview.paymentMethod) {
+      setExpenseMethod(quickAddPreview.paymentMethod);
+    }
+    if (quickAddPreview.walletId) {
+      setManualWalletId(quickAddPreview.walletId);
+    }
+    if (quickAddPreview.amount !== null && quickAddPreview.amount > 0) {
+      setAmount(quickAddPreview.amount);
+    }
+    if (quickAddPreview.entryId) {
+      setSelectedCashflowEntryId(quickAddPreview.entryId);
+    }
+    if (quickAddPreview.note) {
+      setNote(quickAddPreview.note);
+    }
+  }
 
   function handleModeSwitch(nextMode: TransactionFormMode) {
     setErrorMessage(null);
@@ -530,6 +564,68 @@ export function NewTransactionView({
         >
           {mode === 'manual' && (
             <>
+              <div className="rounded-[var(--radius-control)] border border-accent/25 bg-canvas p-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="quick-add-chat"
+                    className="text-xs font-bold text-text-primary"
+                  >
+                    Catat Cepat ala Chat
+                  </label>
+                  <span className="text-[11px] font-medium text-accent">
+                    Otomatis isi form
+                  </span>
+                </div>
+                <div className="mt-2 flex gap-2">
+                  <input
+                    id="quick-add-chat"
+                    type="text"
+                    value={quickAddText}
+                    onChange={(e) => setQuickAddText(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        applyQuickAdd();
+                      }
+                    }}
+                    placeholder="Contoh: beli kopi 35rb pakai BCA"
+                    className="min-h-[42px] min-w-0 flex-1 rounded-[var(--radius-control)] border border-border bg-surface px-3 text-sm text-text-primary focus:border-accent focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    disabled={!quickAddPreview}
+                    onClick={applyQuickAdd}
+                    className="inline-flex min-h-[42px] shrink-0 items-center rounded-[var(--radius-control)] bg-accent px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[#1E338C] disabled:opacity-40"
+                  >
+                    Terapkan
+                  </button>
+                </div>
+                {quickAddPreview && (
+                  <div className="mt-2 flex flex-wrap gap-1.5 text-[11px]">
+                    <span className="rounded-full bg-surface px-2.5 py-0.5 font-semibold text-text-primary">
+                      {quickAddPreview.kind === 'income'
+                        ? 'Pemasukan'
+                        : 'Pengeluaran'}
+                    </span>
+                    {quickAddPreview.amount !== null && (
+                      <span className="rounded-full bg-surface px-2.5 py-0.5 font-semibold text-accent tabular-nums">
+                        Rp {formatRupiah(quickAddPreview.amount)}
+                      </span>
+                    )}
+                    {quickAddPreview.walletName && (
+                      <span className="rounded-full bg-surface px-2.5 py-0.5 font-medium text-text-secondary">
+                        {quickAddPreview.walletName}
+                      </span>
+                    )}
+                    {quickAddPreview.entryName && (
+                      <span className="rounded-full bg-surface px-2.5 py-0.5 font-medium text-text-secondary">
+                        {quickAddPreview.entryName}
+                      </span>
+                    )}
+                  </div>
+                )}
+              </div>
+
               <div>
                 <span className="mb-1.5 block text-xs font-medium text-text-secondary">
                   Jenis transaksi
