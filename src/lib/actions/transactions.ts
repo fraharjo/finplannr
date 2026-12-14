@@ -1194,3 +1194,122 @@ export async function deleteTransaction(
   revalidatePath('/transaksi');
   return { ok: true };
 }
+
+/**
+ * Updates an income or expense transaction's amount, note, or date and adjusts its wallet balance by the delta.
+ */
+export async function updateTransaction(input: {
+  transactionId: string;
+  amount: number;
+  merchantOrNote?: string | null;
+  txDate?: string;
+}): Promise<
+  | {
+      ok: true;
+      amount: number;
+      merchantOrNote: string | null;
+      txDate: string;
+    }
+  | { ok: false; error: string }
+> {
+  if (!isValidUuid(input.transactionId)) {
+    return { ok: false, error: 'ID transaksi tidak valid.' };
+  }
+
+  const nextAmount = Math.round(input.amount);
+  if (!Number.isFinite(nextAmount) || nextAmount <= 0) {
+    return { ok: false, error: 'Nominal transaksi harus lebih dari Rp 0.' };
+  }
+
+  const context = await getCallerContext();
+  if ('error' in context) {
+    return { ok: false, error: context.error };
+  }
+  const { supabase, householdId } = context;
+
+  const { data: txRow, error: fetchError } = await supabase
+    .from('transactions')
+    .select('id, kind, amount, wallet_id, merchant_or_note, tx_date')
+    .eq('id', input.transactionId)
+    .eq('household_id', householdId)
+    .maybeSingle();
+
+  if (fetchError || !txRow) {
+    return {
+      ok: false,
+      error: fetchError
+        ? 'Gagal membaca transaksi.'
+        : 'Transaksi tidak ditemukan.',
+    };
+  }
+
+  const kind = txRow.kind as TransactionKind;
+  if (kind !== 'income' && kind !== 'expense') {
+    return {
+      ok: false,
+      error: 'Hanya transaksi pemasukan atau pengeluaran yang dapat diedit.',
+    };
+  }
+
+  const oldAmount = toInt(txRow.amount as number | string);
+  const walletId = (txRow.wallet_id as string | null) ?? null;
+  const nextNote =
+    input.merchantOrNote !== undefined
+      ? cleanOptionalNote(input.merchantOrNote)
+      : ((txRow.merchant_or_note as string | null) ?? null);
+  const nextDate =
+    input.txDate && parseYearMonthFromDate(input.txDate)
+      ? input.txDate
+      : (txRow.tx_date as string);
+
+  const delta = nextAmount - oldAmount;
+
+  if (delta !== 0 && walletId) {
+    const wallet = await fetchWalletById(supabase, walletId, householdId);
+    if (wallet) {
+      const nextBalance =
+        kind === 'income' ? wallet.balance + delta : wallet.balance - delta;
+      if (nextBalance < 0) {
+        return {
+          ok: false,
+          error: 'Saldo dompet tidak mencukupi untuk nominal baru ini.',
+        };
+      }
+      const walletRes = await updateWalletBalanceWithVersion(supabase, {
+        walletId: wallet.id,
+        householdId,
+        nextBalance,
+        expectedVersion: wallet.version,
+      });
+      if (!walletRes.ok) {
+        return {
+          ok: false,
+          error: 'Gagal menyesuaikan saldo dompet. Silakan coba lagi.',
+        };
+      }
+    }
+  }
+
+  const { error: updateError } = await supabase
+    .from('transactions')
+    .update({
+      amount: nextAmount,
+      merchant_or_note: nextNote,
+      tx_date: nextDate,
+    })
+    .eq('id', input.transactionId)
+    .eq('household_id', householdId);
+
+  if (updateError) {
+    return { ok: false, error: 'Gagal memperbarui transaksi.' };
+  }
+
+  revalidateFinancePaths();
+  revalidatePath('/transaksi');
+  return {
+    ok: true,
+    amount: nextAmount,
+    merchantOrNote: nextNote,
+    txDate: nextDate,
+  };
+}

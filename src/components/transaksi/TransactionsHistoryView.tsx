@@ -3,8 +3,12 @@
 import Link from 'next/link';
 import { useMemo, useState, useTransition } from 'react';
 import { AppShell } from '@/components/AppShell';
+import { RupiahInput } from '@/components/RupiahInput';
 import { formatShortIndonesianDate } from '@/lib/finance/format-helpers';
-import { deleteTransaction } from '@/lib/actions/transactions';
+import {
+  deleteTransaction,
+  updateTransaction,
+} from '@/lib/actions/transactions';
 import type { TransactionKind } from '@/lib/actions/transactions-rules';
 import type { OwnershipScope, WalletDTO } from '@/lib/actions/wallets-rules';
 import type { TransactionHistoryItem } from '@/lib/finance/transactions-loader';
@@ -89,11 +93,62 @@ export function TransactionsHistoryView({
   const [walletFilter, setWalletFilter] = useState<string>('all');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [editingTxId, setEditingTxId] = useState<string | null>(null);
+  const [editAmount, setEditAmount] = useState<number>(0);
+  const [editNote, setEditNote] = useState<string>('');
+  const [editDate, setEditDate] = useState<string>('');
+  const [savingEdit, setSavingEdit] = useState(false);
   const [feedback, setFeedback] = useState<{
     type: 'success' | 'error';
     message: string;
   } | null>(null);
   const [isPending, startTransition] = useTransition();
+
+  function openEdit(tx: TransactionHistoryItem) {
+    setFeedback(null);
+    setConfirmDeleteId(null);
+    setEditingTxId(tx.id);
+    setEditAmount(tx.amount);
+    setEditNote(tx.merchantOrNote ?? '');
+    setEditDate(tx.txDate);
+  }
+
+  function handleSaveEdit(txId: string) {
+    if (isPending || savingEdit) return;
+    setFeedback(null);
+    setSavingEdit(true);
+
+    startTransition(async () => {
+      const res = await updateTransaction({
+        transactionId: txId,
+        amount: editAmount,
+        merchantOrNote: editNote,
+        txDate: editDate,
+      });
+      setSavingEdit(false);
+      if (!res.ok) {
+        setFeedback({ type: 'error', message: res.error });
+        return;
+      }
+      setTransactions((prev) =>
+        prev.map((item) =>
+          item.id === txId
+            ? {
+                ...item,
+                amount: res.amount,
+                merchantOrNote: res.merchantOrNote,
+                txDate: res.txDate,
+              }
+            : item,
+        ),
+      );
+      setEditingTxId(null);
+      setFeedback({
+        type: 'success',
+        message: 'Transaksi diperbarui dan saldo dompet disesuaikan.',
+      });
+    });
+  }
 
   function handleConfirmDelete(txId: string) {
     if (isPending || deletingId) return;
@@ -322,6 +377,61 @@ export function TransactionsHistoryView({
                 metaParts.push(tx.entryName);
               }
 
+              if (editingTxId === tx.id) {
+                return (
+                  <div key={tx.id} className="space-y-3 bg-canvas/70 px-4 py-3.5">
+                    <div className="grid gap-2.5 sm:grid-cols-3">
+                      <RupiahInput
+                        label="Nominal"
+                        value={editAmount}
+                        onChange={setEditAmount}
+                      />
+                      <div>
+                        <label className="mb-1 block text-xs font-medium text-text-secondary">
+                          Catatan
+                        </label>
+                        <input
+                          type="text"
+                          value={editNote}
+                          onChange={(e) => setEditNote(e.target.value)}
+                          maxLength={120}
+                          className="min-h-[44px] w-full rounded-[var(--radius-control)] border border-border bg-surface px-3 text-sm text-text-primary"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-medium text-text-secondary">
+                          Tanggal
+                        </label>
+                        <input
+                          type="date"
+                          value={editDate}
+                          onChange={(e) => setEditDate(e.target.value)}
+                          className="min-h-[44px] w-full rounded-[var(--radius-control)] border border-border bg-surface px-3 text-sm text-text-primary"
+                        />
+                      </div>
+                    </div>
+                    <div className="flex justify-end gap-2">
+                      <button
+                        type="button"
+                        disabled={isPending || savingEdit}
+                        onClick={() => setEditingTxId(null)}
+                        className="rounded-full border border-border bg-surface px-3.5 py-1.5 text-xs font-semibold text-text-secondary"
+                      >
+                        Batal
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isPending || savingEdit}
+                        onClick={() => handleSaveEdit(tx.id)}
+                        className="rounded-full bg-accent px-4 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
+                      >
+                        {savingEdit ? 'Menyimpan...' : 'Simpan'}
+                      </button>
+                    </div>
+                  </div>
+                );
+              }
+
               return (
                 <div
                   key={tx.id}
@@ -376,15 +486,29 @@ export function TransactionsHistoryView({
                             </button>
                           </>
                         ) : (
-                          <button
-                            type="button"
-                            disabled={isPending || Boolean(deletingId)}
-                            onClick={() => setConfirmDeleteId(tx.id)}
-                            aria-label={`Hapus transaksi ${getTxTitle(tx)}`}
-                            className="text-[11px] font-semibold text-text-secondary hover:text-danger disabled:opacity-40"
-                          >
-                            Hapus
-                          </button>
+                          <div className="flex items-center gap-2">
+                            {(tx.kind === 'income' ||
+                              tx.kind === 'expense') && (
+                              <button
+                                type="button"
+                                disabled={isPending || Boolean(deletingId)}
+                                onClick={() => openEdit(tx)}
+                                aria-label={`Edit transaksi ${getTxTitle(tx)}`}
+                                className="text-[11px] font-semibold text-text-secondary hover:text-accent disabled:opacity-40"
+                              >
+                                Edit
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              disabled={isPending || Boolean(deletingId)}
+                              onClick={() => setConfirmDeleteId(tx.id)}
+                              aria-label={`Hapus transaksi ${getTxTitle(tx)}`}
+                              className="text-[11px] font-semibold text-text-secondary hover:text-danger disabled:opacity-40"
+                            >
+                              Hapus
+                            </button>
+                          </div>
                         )}
                       </div>
                     )}

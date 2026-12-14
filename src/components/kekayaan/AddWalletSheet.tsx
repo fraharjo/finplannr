@@ -224,14 +224,14 @@ function AddWalletSheetContent({
 
           <div>
             <span className="mb-1.5 block text-xs font-medium text-text-secondary">
-              Privasi dompet (untuk pasangan)
+              Kepemilikan dompet
             </span>
             <div
               role="group"
-              aria-label="Privasi dompet"
-              className="grid grid-cols-3 gap-1.5 rounded-[var(--radius-control)] border border-border bg-canvas p-1"
+              aria-label="Kepemilikan dompet"
+              className="grid grid-cols-2 gap-1.5 rounded-[var(--radius-control)] border border-border bg-canvas p-1"
             >
-              {(['shared', 'balance_only', 'personal'] as const).map((opt) => (
+              {(['shared', 'personal'] as const).map((opt) => (
                 <button
                   key={opt}
                   type="button"

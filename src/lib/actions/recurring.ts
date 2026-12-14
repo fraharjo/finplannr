@@ -10,6 +10,7 @@ import {
 } from './recurring-rules';
 import { getCallerContext, toInt } from './server-context';
 import { recordTransaction } from './transactions';
+import { getJakartaDateString } from './transactions-rules';
 
 interface RawRecurringRow {
   id: string;
@@ -157,6 +158,41 @@ export async function recordRecurringBillPayment(
     return { ok: false, message: ctx.error };
   }
 
+  const { periodKey } = getCurrentJakartaPeriod();
+  const txDate = getJakartaDateString();
+  const walletParam =
+    overrideWalletId && isValidUuid(overrideWalletId)
+      ? overrideWalletId
+      : null;
+
+  // Prefer single-transaction atomic DB RPC from 0011_wallet_visibility_and_rls.sql
+  const { data: rpcBill, error: rpcError } = await ctx.supabase.rpc(
+    'record_recurring_bill_payment',
+    {
+      p_bill_id: billId,
+      p_period_key: periodKey,
+      p_tx_date: txDate,
+      p_wallet_id: walletParam,
+    },
+  );
+
+  if (!rpcError && rpcBill) {
+    revalidatePath('/rutin');
+    revalidatePath('/transaksi');
+    revalidatePath('/');
+    return { ok: true, bill: mapRecurringRow(rpcBill as RawRecurringRow) };
+  }
+
+  const isMissingRpc =
+    rpcError &&
+    (rpcError.code === '42883' ||
+      rpcError.code === 'PGRST202' ||
+      rpcError.message?.toLowerCase().includes('record_recurring_bill_payment'));
+
+  if (rpcError && !isMissingRpc) {
+    return { ok: false, message: rpcError.message };
+  }
+
   const { data: existing, error: fetchError } = await ctx.supabase
     .from('recurring_bills')
     .select(RECURRING_COLUMNS)
@@ -174,7 +210,6 @@ export async function recordRecurringBillPayment(
   }
 
   const bill = existing as RawRecurringRow;
-  const { periodKey } = getCurrentJakartaPeriod();
 
   if (
     bill.total_installments !== null &&
@@ -269,6 +304,56 @@ export async function recordRecurringBillPayment(
   revalidatePath('/transaksi');
   revalidatePath('/');
   return { ok: true, bill: mapRecurringRow(claimed as RawRecurringRow) };
+}
+
+/**
+ * Undoes the current month's 1-click recurring bill payment in one atomic DB transaction:
+ * restores wallet balance, deletes the linked transaction, and reverts last_paid_period & tenor count.
+ */
+export async function undoRecurringBillPayment(
+  billId: string,
+): Promise<
+  { ok: true; bill: RecurringBillDTO } | { ok: false; message: string }
+> {
+  if (!isValidUuid(billId)) {
+    return { ok: false, message: 'ID tagihan tidak valid.' };
+  }
+
+  const ctx = await getCallerContext();
+  if ('error' in ctx) {
+    return { ok: false, message: ctx.error };
+  }
+
+  const { periodKey } = getCurrentJakartaPeriod();
+  const { data: rpcBill, error: rpcError } = await ctx.supabase.rpc(
+    'undo_recurring_bill_payment',
+    {
+      p_bill_id: billId,
+      p_period_key: periodKey,
+    },
+  );
+
+  if (rpcError) {
+    const isMissingRpc =
+      rpcError.code === '42883' ||
+      rpcError.code === 'PGRST202' ||
+      rpcError.message?.toLowerCase().includes('undo_recurring_bill_payment');
+    return {
+      ok: false,
+      message: isMissingRpc
+        ? 'Fitur Undo memerlukan migrasi 0011_wallet_visibility_and_rls.sql di Supabase.'
+        : rpcError.message,
+    };
+  }
+
+  if (!rpcBill) {
+    return { ok: false, message: 'Gagal membatalkan pembayaran tagihan.' };
+  }
+
+  revalidatePath('/rutin');
+  revalidatePath('/transaksi');
+  revalidatePath('/');
+  return { ok: true, bill: mapRecurringRow(rpcBill as RawRecurringRow) };
 }
 
 export async function deleteRecurringBill(

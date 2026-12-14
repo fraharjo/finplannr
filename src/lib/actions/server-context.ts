@@ -12,7 +12,7 @@ export interface RawWalletRow {
   balance: number | string;
   version: number;
   updated_at: string;
-  scope?: 'shared' | 'balance_only' | 'personal' | null;
+  scope?: 'shared' | 'personal' | null;
   owner_user_id?: string | null;
 }
 
@@ -54,10 +54,7 @@ export function mapWalletRow(row: RawWalletRow): WalletDTO {
     balance: toInt(row.balance),
     version: row.version,
     updatedAt: row.updated_at,
-    scope:
-      row.scope === 'personal' || row.scope === 'balance_only'
-        ? row.scope
-        : 'shared',
+    scope: row.scope === 'personal' ? 'personal' : 'shared',
     ownerUserId: row.owner_user_id ?? null,
   };
 }

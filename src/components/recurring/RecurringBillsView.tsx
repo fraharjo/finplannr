@@ -6,6 +6,7 @@ import {
   createRecurringBill,
   deleteRecurringBill,
   recordRecurringBillPayment,
+  undoRecurringBillPayment,
 } from '@/lib/actions/recurring';
 import {
   getBillDueStatus,
@@ -169,6 +170,28 @@ export function RecurringBillsView({
         message: bill.walletId
           ? `"${bill.title}" dicatat ke riwayat transaksi & saldo dompet diperbarui.`
           : `"${bill.title}" ditandai lunas untuk bulan ini.`,
+      });
+    });
+  }
+
+  function handleUndoPayment(bill: RecurringBillDTO) {
+    if (isPending || busyBillId) return;
+    setFeedback(null);
+    setBusyBillId(bill.id);
+
+    startTransition(async () => {
+      const res = await undoRecurringBillPayment(bill.id);
+      setBusyBillId(null);
+      if (!res.ok) {
+        setFeedback({ type: 'error', message: res.message });
+        return;
+      }
+      setBills((prev) =>
+        prev.map((item) => (item.id === res.bill.id ? res.bill : item)),
+      );
+      setFeedback({
+        type: 'success',
+        message: `Pembayaran "${bill.title}" bulan ini dibatalkan (saldo & tenor dikembalikan).`,
       });
     });
   }
@@ -568,23 +591,36 @@ export function RecurringBillsView({
                 </div>
 
                 <div className="mt-4 flex items-center justify-between gap-2 border-t border-border pt-3">
-                  <button
-                    type="button"
-                    disabled={
-                      isPending ||
-                      isBusy ||
-                      status === 'paid' ||
-                      status === 'completed'
-                    }
-                    onClick={() => handleRecordPayment(bill)}
-                    className="inline-flex min-h-[38px] items-center rounded-full bg-accent px-4 text-xs font-semibold text-white transition-colors hover:bg-[#1E338C] disabled:opacity-40"
-                  >
-                    {status === 'paid' || status === 'completed'
-                      ? 'Sudah Dicatat'
-                      : isBusy
-                        ? 'Mencatat...'
-                        : 'Catat 1-Klik'}
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={
+                        isPending ||
+                        isBusy ||
+                        status === 'paid' ||
+                        status === 'completed'
+                      }
+                      onClick={() => handleRecordPayment(bill)}
+                      className="inline-flex min-h-[38px] items-center rounded-full bg-accent px-4 text-xs font-semibold text-white transition-colors hover:bg-[#1E338C] disabled:opacity-40"
+                    >
+                      {status === 'paid' || status === 'completed'
+                        ? 'Sudah Dicatat'
+                        : isBusy
+                          ? 'Mencatat...'
+                          : 'Catat 1-Klik'}
+                    </button>
+
+                    {status === 'paid' && (
+                      <button
+                        type="button"
+                        disabled={isPending || isBusy}
+                        onClick={() => handleUndoPayment(bill)}
+                        className="inline-flex min-h-[38px] items-center rounded-full border border-border bg-canvas px-3 text-xs font-semibold text-text-secondary transition-colors hover:border-accent/40 hover:text-accent disabled:opacity-40"
+                      >
+                        {isBusy ? '...' : 'Undo'}
+                      </button>
+                    )}
+                  </div>
 
                   <button
                     type="button"
