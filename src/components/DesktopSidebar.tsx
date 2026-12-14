@@ -32,6 +32,11 @@ const SIDEBAR_LINKS = [
     isActive: (p: string) => p === '/transaksi',
   },
   {
+    href: '/goals',
+    label: 'Tujuan Keuangan',
+    isActive: (p: string) => p.startsWith('/goals'),
+  },
+  {
     href: '/keluarga',
     label: 'Keluarga & Pengaturan',
     isActive: (p: string) => p.startsWith('/keluarga'),
