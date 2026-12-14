@@ -3,6 +3,8 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { AppShell } from '@/components/AppShell';
 import { CheckUpRatioCard } from '@/components/check-up/CheckUpRatioCard';
+import { CheckUpSimulator } from '@/components/check-up/CheckUpSimulator';
+import { toRatioInput } from '@/lib/finance/resume';
 import {
   buildPeriodQuery,
   clampPeriodParams,
@@ -148,6 +150,12 @@ export default async function CheckUpPage({ searchParams }: CheckUpPageProps) {
             </Link>
           </section>
         )}
+
+        <CheckUpSimulator
+          baseInput={toRatioInput(resume)}
+          baseScoreNumerator={checkUp.scoreNumerator}
+          baseScoreDenominator={checkUp.scoreDenominator}
+        />
 
         {/* All 8 Ratios (prioritized by onboarding goals, then kurang -> aman -> uncomputable) */}
         <section
