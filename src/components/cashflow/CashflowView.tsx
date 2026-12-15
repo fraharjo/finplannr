@@ -47,6 +47,7 @@ export interface CashflowViewProps {
   initialAnnualEntries: CashflowEntryDTO[];
   actualMonthlyExpenseTotal?: number;
   actualExpenseByCategory?: Record<string, number>;
+  uncategorizedExpense?: { count: number; total: number };
   fromCheckUp?: boolean;
   monthlyEstimateRange?: OnboardingMetadata['monthlyEstimateRange'];
   previousMonthEntries?: CashflowEntryDTO[];
@@ -130,6 +131,7 @@ export function CashflowView({
   initialAnnualEntries,
   actualMonthlyExpenseTotal = 0,
   actualExpenseByCategory = {},
+  uncategorizedExpense = { count: 0, total: 0 },
   fromCheckUp = false,
   monthlyEstimateRange = null,
   previousMonthEntries = [],
@@ -141,6 +143,8 @@ export function CashflowView({
   const [activeMainTab, setActiveMainTab] = useState<'budget' | 'riwayat'>(
     initialTab,
   );
+  const [filterUncategorizedHistory, setFilterUncategorizedHistory] =
+    useState(false);
   const [showFullCashflow, setShowFullCashflow] = useState(false);
   const [isNavigating, startTransition] = useTransition();
   const [isApplyingTemplate, setIsApplyingTemplate] = useState(false);
@@ -989,15 +993,39 @@ export function CashflowView({
 
         {activeMainTab === 'riwayat' && transactionsData ? (
           <TransactionsHistoryView
+            key={filterUncategorizedHistory ? 'riwayat-uncat' : 'riwayat-all'}
             embedded
             householdName={householdName}
             wallets={transactionsData.wallets}
             transactions={transactionsData.transactions}
             cashflowCategories={categories}
             cashflowEntries={monthlyEntries}
+            initialUncategorizedOnly={filterUncategorizedHistory}
           />
         ) : transactionsData && !selectedCategoryId && !showFullCashflow ? (
           <div className="space-y-3">
+            {uncategorizedExpense.count > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50/90 px-4 py-3.5">
+                <div className="min-w-0">
+                  <p className="font-display text-sm font-bold text-amber-950">
+                    Belum Masuk Pos Budget ({uncategorizedExpense.count} transaksi)
+                  </p>
+                  <p className="mt-0.5 text-xs text-amber-800 tabular-nums">
+                    Total Rp {formatRupiah(uncategorizedExpense.total)} tercatat di dompet, tapi belum dipetakan ke pos budget.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFilterUncategorizedHistory(true);
+                    setActiveMainTab('riwayat');
+                  }}
+                  className="inline-flex min-h-[38px] shrink-0 items-center rounded-full bg-amber-900 px-4 text-xs font-semibold text-white transition-colors hover:bg-amber-950"
+                >
+                  Atur Pos →
+                </button>
+              </div>
+            )}
             <div className="divide-y divide-border/80 overflow-hidden rounded-2xl border border-border/80 bg-surface shadow-xs">
               {periodCategories
                 .filter((cat) => !cat.isHidden)

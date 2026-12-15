@@ -169,4 +169,17 @@ describe('parseQuickTransactionInput', () => {
     expect(res.walletId).toBeNull();
     expect(res.entryId).toBe('e-makan');
   });
+
+  it('matches kitchen grocery keywords like sayur to Makan & Belanja Dapur', () => {
+    const res = parseQuickTransactionInput(
+      'Beli Sayur 10000',
+      MOCK_WALLETS,
+      MOCK_CATEGORIES,
+      MOCK_ENTRIES,
+    );
+
+    expect(res.kind).toBe('expense');
+    expect(res.amount).toBe(10_000);
+    expect(res.entryId).toBe('e-makan');
+  });
 });

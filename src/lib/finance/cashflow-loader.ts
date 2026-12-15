@@ -27,6 +27,7 @@ export interface CashflowPageData {
   month: number;
   actualMonthlyExpenseTotal: number;
   actualExpenseByCategory: Record<string, number>;
+  uncategorizedExpense: { count: number; total: number };
   categories: CashflowCategoryDTO[];
   monthlyEntries: CashflowEntryDTO[];
   annualEntries: CashflowEntryDTO[];
@@ -338,18 +339,22 @@ export async function loadCashflowPageData(params: {
     monthlyRows.map((row) => [row.id, row.category_id]),
   );
   const actualExpenseByCategory: Record<string, number> = {};
+  let uncategorizedCount = 0;
+  let uncategorizedTotal = 0;
   for (const tx of (expenseTxRows ?? []) as Array<{
     amount: number | string;
     entry_id?: string | null;
   }>) {
-    if (!tx.entry_id) continue;
-    const catId = entryCategoryById.get(tx.entry_id);
-    if (!catId) continue;
     const amt = Number(tx.amount ?? 0);
-    if (amt > 0) {
-      actualExpenseByCategory[catId] =
-        (actualExpenseByCategory[catId] ?? 0) + amt;
+    if (amt <= 0) continue;
+    const catId = tx.entry_id ? entryCategoryById.get(tx.entry_id) : undefined;
+    if (!catId) {
+      uncategorizedCount += 1;
+      uncategorizedTotal += amt;
+      continue;
     }
+    actualExpenseByCategory[catId] =
+      (actualExpenseByCategory[catId] ?? 0) + amt;
   }
 
   return {
@@ -363,6 +368,10 @@ export async function loadCashflowPageData(params: {
       month: params.month,
       actualMonthlyExpenseTotal,
       actualExpenseByCategory,
+      uncategorizedExpense: {
+        count: uncategorizedCount,
+        total: uncategorizedTotal,
+      },
       categories: categoryRows.map(mapCategoryRow),
       monthlyEntries: monthlyRows.map(mapEntryRow),
       annualEntries: annualRows.map(mapEntryRow),

@@ -25,6 +25,7 @@ interface TransactionsHistoryViewProps {
   transactions: TransactionHistoryItem[];
   cashflowCategories?: CashflowCategoryDTO[];
   cashflowEntries?: CashflowEntryDTO[];
+  initialUncategorizedOnly?: boolean;
   embedded?: boolean;
 }
 
@@ -94,6 +95,7 @@ export function TransactionsHistoryView({
   transactions: initialTransactions,
   cashflowCategories = [],
   cashflowEntries = [],
+  initialUncategorizedOnly = false,
   embedded = false,
 }: TransactionsHistoryViewProps) {
   const router = useRouter();
@@ -102,6 +104,9 @@ export function TransactionsHistoryView({
   const [query, setQuery] = useState('');
   const [kindFilter, setKindFilter] = useState<'all' | TransactionKind>('all');
   const [walletFilter, setWalletFilter] = useState<string>('all');
+  const [uncategorizedOnly, setUncategorizedOnly] = useState(
+    initialUncategorizedOnly,
+  );
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [editingTxId, setEditingTxId] = useState<string | null>(null);
@@ -196,11 +201,26 @@ export function TransactionsHistoryView({
     });
   }
 
+  const uncategorizedCount = useMemo(
+    () =>
+      transactions.filter(
+        (tx) =>
+          (tx.kind === 'expense' || tx.kind === 'income') && !tx.entryId,
+      ).length,
+    [transactions],
+  );
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return transactions.filter((tx) => {
       if (kindFilter !== 'all' && tx.kind !== kindFilter) return false;
       if (walletFilter !== 'all' && tx.walletId !== walletFilter) return false;
+      if (
+        uncategorizedOnly &&
+        (tx.entryId || (tx.kind !== 'expense' && tx.kind !== 'income'))
+      ) {
+        return false;
+      }
       if (!q) return true;
       const haystack = [
         tx.merchantOrNote ?? '',
@@ -212,7 +232,7 @@ export function TransactionsHistoryView({
         .toLowerCase();
       return haystack.includes(q);
     });
-  }, [transactions, query, kindFilter, walletFilter]);
+  }, [transactions, query, kindFilter, walletFilter, uncategorizedOnly]);
 
   const totals = useMemo(() => {
     let income = 0;
@@ -323,6 +343,20 @@ export function TransactionsHistoryView({
                 </button>
               );
             })}
+            {(uncategorizedCount > 0 || uncategorizedOnly) && (
+              <button
+                type="button"
+                onClick={() => setUncategorizedOnly((prev) => !prev)}
+                className={[
+                  'min-h-[36px] rounded-full px-3 text-xs font-semibold transition-colors',
+                  uncategorizedOnly
+                    ? 'bg-status-warn text-white'
+                    : 'border border-amber-200 bg-amber-50 text-amber-800 hover:border-amber-300',
+                ].join(' ')}
+              >
+                Tanpa Pos ({uncategorizedCount})
+              </button>
+            )}
           </div>
         </section>
 

@@ -27,6 +27,7 @@ export function QuickChatBar() {
   const [wallets, setWallets] = useState<WalletDTO[]>([]);
   const [categories, setCategories] = useState<CashflowCategoryDTO[]>([]);
   const [entries, setEntries] = useState<CashflowEntryDTO[]>([]);
+  const [manualEntryId, setManualEntryId] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<{
     type: 'success' | 'error';
@@ -81,6 +82,8 @@ export function QuickChatBar() {
     setFeedback(null);
     setIsSubmitting(true);
 
+    const effectiveEntryId = manualEntryId || preview.entryId || null;
+
     try {
       const res = await recordTransaction(
         preview.kind === 'income'
@@ -89,7 +92,7 @@ export function QuickChatBar() {
               walletId: chosenWallet.id,
               amount: preview.amount,
               expectedWalletVersion: chosenWallet.version,
-              entryId: preview.entryId,
+              entryId: effectiveEntryId,
               merchantOrNote: preview.note || null,
             }
           : {
@@ -107,7 +110,7 @@ export function QuickChatBar() {
               walletId: chosenWallet.id,
               amount: preview.amount,
               expectedWalletVersion: chosenWallet.version,
-              entryId: preview.entryId,
+              entryId: effectiveEntryId,
               merchantOrNote: preview.note || null,
             },
       );
@@ -131,6 +134,7 @@ export function QuickChatBar() {
         );
       }
       setText('');
+      setManualEntryId('');
       setFeedback({
         type: 'success',
         message: `Tercatat: ${preview.note || 'Transaksi'} (Rp ${formatRupiah(preview.amount)}) ke ${chosenWallet.name}.`,
@@ -162,6 +166,7 @@ export function QuickChatBar() {
           value={text}
           onChange={(e) => {
             setText(e.target.value);
+            setManualEntryId('');
             if (feedback) setFeedback(null);
           }}
           placeholder="Cth: kopi kenangan 35rb gopay"
@@ -209,10 +214,42 @@ export function QuickChatBar() {
               {preview.walletName}
             </span>
           )}
-          {preview.entryName && (
+          {preview.entryName && !manualEntryId ? (
             <span className="rounded-full bg-canvas px-2.5 py-0.5 text-text-secondary">
               {preview.entryName}
             </span>
+          ) : (
+            entries.length > 0 && (
+              <select
+                aria-label="Pilih pos budget"
+                value={manualEntryId}
+                onChange={(e) => setManualEntryId(e.target.value)}
+                className="max-w-[190px] rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-[11px] font-medium text-amber-900 focus:border-accent focus:outline-none"
+              >
+                <option value="">Pos: Belum dipilih</option>
+                {categories
+                  .filter((cat) =>
+                    preview.kind === 'income'
+                      ? cat.resumeBucket === 'income'
+                      : cat.resumeBucket !== 'income',
+                  )
+                  .map((cat) => {
+                    const catEntries = entries.filter(
+                      (entry) => entry.categoryId === cat.id,
+                    );
+                    if (catEntries.length === 0) return null;
+                    return (
+                      <optgroup key={cat.id} label={cat.groupLabel}>
+                        {catEntries.map((entry) => (
+                          <option key={entry.id} value={entry.id}>
+                            {entry.name}
+                          </option>
+                        ))}
+                      </optgroup>
+                    );
+                  })}
+              </select>
+            )
           )}
         </div>
       )}
