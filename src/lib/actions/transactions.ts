@@ -10,6 +10,7 @@ import {
   ENTRY_COLUMNS,
   fetchWalletById,
   getCallerContext,
+  isMissingScopeColumnError,
   mapEntryRow,
   toInt,
   updateWalletBalanceWithVersion,
@@ -36,6 +37,7 @@ export type RecordTransactionInput =
       paymentMethod?: PaymentMethod | null;
       merchantOrNote?: string | null;
       txDate?: string;
+      scope?: 'shared' | 'personal';
     }
   | {
       kind: 'expense';
@@ -46,6 +48,7 @@ export type RecordTransactionInput =
       entryId?: string | null;
       merchantOrNote?: string | null;
       txDate?: string;
+      scope?: 'shared' | 'personal';
     }
   | {
       kind: 'expense';
@@ -56,6 +59,7 @@ export type RecordTransactionInput =
       entryId?: string | null;
       merchantOrNote?: string | null;
       txDate?: string;
+      scope?: 'shared' | 'personal';
     }
   | {
       kind: 'transfer';
@@ -356,27 +360,50 @@ async function insertTransactionRow(
     adminFee: number;
     txDate: string;
     createdBy: string;
+    scope?: 'shared' | 'personal';
   },
 ): Promise<TransactionDTO | null> {
-  const { data, error } = await supabase
-    .from('transactions')
-    .insert({
-      household_id: payload.householdId,
-      snapshot_id: payload.snapshotId,
-      wallet_id: payload.walletId,
-      target_wallet_id: payload.targetWalletId,
-      target_entry_id: payload.targetEntryId,
-      entry_id: payload.entryId,
-      kind: payload.kind,
-      payment_method: payload.paymentMethod,
-      merchant_or_note: payload.merchantOrNote,
-      amount: payload.amount,
-      admin_fee: payload.adminFee,
-      tx_date: payload.txDate,
-      created_by: payload.createdBy,
-    })
-    .select('*')
-    .single();
+  const baseRow = {
+    household_id: payload.householdId,
+    snapshot_id: payload.snapshotId,
+    wallet_id: payload.walletId,
+    target_wallet_id: payload.targetWalletId,
+    target_entry_id: payload.targetEntryId,
+    entry_id: payload.entryId,
+    kind: payload.kind,
+    payment_method: payload.paymentMethod,
+    merchant_or_note: payload.merchantOrNote,
+    amount: payload.amount,
+    admin_fee: payload.adminFee,
+    tx_date: payload.txDate,
+    created_by: payload.createdBy,
+  };
+
+  const insertRes =
+    payload.scope === 'personal'
+      ? await supabase
+          .from('transactions')
+          .insert({
+            ...baseRow,
+            scope: 'personal',
+            owner_user_id: payload.createdBy,
+          })
+          .select('*')
+          .single()
+      : await supabase.from('transactions').insert(baseRow).select('*').single();
+
+  let data = insertRes.data;
+  let error = insertRes.error;
+
+  if (error && isMissingScopeColumnError(error)) {
+    const fallback = await supabase
+      .from('transactions')
+      .insert(baseRow)
+      .select('*')
+      .single();
+    data = fallback.data;
+    error = fallback.error;
+  }
 
   if (error || !data) {
     return null;
@@ -469,6 +496,7 @@ export async function recordTransaction(
       adminFee: 0,
       txDate,
       createdBy: userId,
+      scope: input.scope,
     });
 
     if (!tx) {
@@ -541,6 +569,7 @@ export async function recordTransaction(
       adminFee: 0,
       txDate,
       createdBy: userId,
+      scope: input.scope,
     });
 
     if (!tx) {
@@ -621,6 +650,7 @@ export async function recordTransaction(
       adminFee: 0,
       txDate,
       createdBy: userId,
+      scope: input.scope,
     });
 
     if (!tx) {

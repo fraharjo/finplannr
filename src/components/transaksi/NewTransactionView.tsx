@@ -101,6 +101,17 @@ export function NewTransactionView({
   const [manualWalletId, setManualWalletId] = useState<string>(() =>
     pickPreferredWalletId(initialWallets, ['bank', 'ewallet', 'cash']),
   );
+  const [manualScope, setManualScope] = useState<'shared' | 'personal'>(() => {
+    const initialId = pickPreferredWalletId(initialWallets, [
+      'bank',
+      'ewallet',
+      'cash',
+    ]);
+    const w = initialWallets.find((item) => item.id === initialId);
+    return w?.scope === 'personal' || w?.scope === 'balance_only'
+      ? 'personal'
+      : 'shared';
+  });
   const [selectedCashflowEntryId, setSelectedCashflowEntryId] =
     useState<string>('');
 
@@ -205,6 +216,17 @@ export function NewTransactionView({
     }
     if (quickAddPreview.walletId) {
       setManualWalletId(quickAddPreview.walletId);
+      const matchedWallet = wallets.find(
+        (w) => w.id === quickAddPreview.walletId,
+      );
+      if (
+        matchedWallet?.scope === 'personal' ||
+        matchedWallet?.scope === 'balance_only'
+      ) {
+        setManualScope('personal');
+      } else {
+        setManualScope('shared');
+      }
     }
     if (quickAddPreview.amount !== null && quickAddPreview.amount > 0) {
       setAmount(quickAddPreview.amount);
@@ -317,6 +339,7 @@ export function NewTransactionView({
             entryId: selectedCashflowEntryId || null,
             merchantOrNote: note || null,
             txDate,
+            ...(manualScope === 'personal' ? { scope: 'personal' } : {}),
           });
 
           if (!res.ok) {
@@ -346,6 +369,7 @@ export function NewTransactionView({
             entryId: selectedCashflowEntryId || null,
             merchantOrNote: note || null,
             txDate,
+            ...(manualScope === 'personal' ? { scope: 'personal' } : {}),
           });
 
           if (!res.ok) {
@@ -383,6 +407,7 @@ export function NewTransactionView({
           entryId: selectedCashflowEntryId || null,
           merchantOrNote: note || null,
           txDate,
+          ...(manualScope === 'personal' ? { scope: 'personal' } : {}),
         });
 
         if (!res.ok) {
@@ -664,6 +689,39 @@ export function NewTransactionView({
                 </div>
               </div>
 
+              <div>
+                <span className="mb-1.5 block text-xs font-medium text-text-secondary">
+                  Kepemilikan transaksi
+                </span>
+                <div
+                  role="group"
+                  aria-label="Kepemilikan transaksi"
+                  className="grid grid-cols-2 gap-1.5 rounded-[var(--radius-control)] border border-border bg-canvas p-1"
+                >
+                  {(
+                    [
+                      { id: 'shared', label: 'Bersama' },
+                      { id: 'personal', label: 'Pribadi' },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      aria-pressed={manualScope === opt.id}
+                      onClick={() => setManualScope(opt.id)}
+                      className={[
+                        'min-h-[40px] rounded-[7px] text-xs font-semibold transition-colors',
+                        manualScope === opt.id
+                          ? 'bg-surface text-accent shadow-xs'
+                          : 'text-text-secondary hover:text-text-primary',
+                      ].join(' ')}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               {manualKind === 'expense' && (
                 <div>
                   <span className="mb-1.5 block text-xs font-medium text-text-secondary">
@@ -759,9 +817,16 @@ export function NewTransactionView({
                     <select
                       id={walletSelectId}
                       value={effectiveManualWalletId}
-                      onChange={(event) =>
-                        setManualWalletId(event.target.value)
-                      }
+                      onChange={(event) => {
+                        const nextId = event.target.value;
+                        setManualWalletId(nextId);
+                        const w = wallets.find((item) => item.id === nextId);
+                        setManualScope(
+                          w?.scope === 'personal' || w?.scope === 'balance_only'
+                            ? 'personal'
+                            : 'shared',
+                        );
+                      }}
                       className="min-h-[44px] w-full rounded-[var(--radius-control)] border border-border bg-surface px-3 text-sm font-medium text-text-primary focus:border-accent focus:outline-none"
                     >
                       {wallets.map((wallet) => (
