@@ -9,6 +9,19 @@ const mockUsePathname = vi.fn(() => '/');
 
 vi.mock('next/navigation', () => ({
   usePathname: () => mockUsePathname(),
+  useRouter: () => ({
+    refresh: vi.fn(),
+    push: vi.fn(),
+  }),
+}));
+
+vi.mock('@/lib/actions/transactions', () => ({
+  getTransactionSheetContext: vi.fn().mockResolvedValue({
+    wallets: [],
+    cashflowCategories: [],
+    cashflowEntries: [],
+  }),
+  recordTransaction: vi.fn().mockResolvedValue({ ok: true }),
 }));
 
 vi.mock('next/link', () => ({
@@ -96,14 +109,12 @@ describe('AppShell, BottomNav & AddTransactionSheet', () => {
     expect(dialog).toBeTruthy();
 
     expect(
-      screen.getByRole('link', { name: /Input manual/i }).getAttribute('href'),
-    ).toBe('/transaksi/baru?mode=manual');
+      screen.getByRole('tab', { name: 'Catat Cepat' }),
+    ).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Manual' })).toBeTruthy();
     expect(
-      screen.getByRole('link', { name: /Tarik tunai/i }).getAttribute('href'),
-    ).toBe('/transaksi/baru?mode=tarik-tunai');
-    expect(
-      screen.getByRole('link', { name: /Bayar Kartu Kredit/i }).getAttribute('href'),
-    ).toBe('/transaksi/baru?mode=bayar-cc');
+      screen.getByRole('tab', { name: 'Pindah Saldo' }),
+    ).toBeTruthy();
 
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.queryByRole('dialog')).toBeNull();

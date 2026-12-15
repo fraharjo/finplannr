@@ -39,6 +39,9 @@ function getScoreHeadlineCopy(numerator: number, denominator: number): string {
 
 export default async function CheckUpPage({ searchParams }: CheckUpPageProps) {
   const resolved = await searchParams;
+  if (resolved.detail !== '1') {
+    redirect('/');
+  }
   const fallback = getJakartaYearMonth();
   const { year, month } = clampPeriodParams(
     resolved.year,

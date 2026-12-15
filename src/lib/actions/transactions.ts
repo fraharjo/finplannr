@@ -2,7 +2,9 @@
 
 import { revalidatePath } from 'next/cache';
 import {
+  getJakartaYearMonth,
   isValidUuid,
+  type CashflowCategoryDTO,
   type CashflowEntryDTO,
 } from './entries-rules';
 import {
@@ -11,9 +13,12 @@ import {
   fetchWalletById,
   getCallerContext,
   mapEntryRow,
+  mapWalletRow,
   toInt,
   updateWalletBalanceWithVersion,
+  WALLET_COLUMNS,
   type RawEntryRow,
+  type RawWalletRow,
   type ServerSupabaseClient,
 } from './server-context';
 import {
@@ -1211,5 +1216,80 @@ export async function updateTransaction(input: {
     amount: nextAmount,
     merchantOrNote: nextNote,
     txDate: nextDate,
+  };
+}
+
+export interface TransactionSheetContextData {
+  wallets: WalletDTO[];
+  cashflowCategories: CashflowCategoryDTO[];
+  cashflowEntries: CashflowEntryDTO[];
+}
+
+/**
+ * Loads wallets and active-month cashflow categories/entries for the global
+ * `+ Catat Transaksi` modal and Beranda quick-chat bar.
+ */
+export async function getTransactionSheetContext(): Promise<TransactionSheetContextData> {
+  const context = await getCallerContext();
+  if ('error' in context) {
+    return { wallets: [], cashflowCategories: [], cashflowEntries: [] };
+  }
+  const { supabase, householdId } = context;
+  const { year, month } = getJakartaYearMonth();
+
+  const [{ data: walletRows }, { data: categoryRows }, { data: snapshotRow }] =
+    await Promise.all([
+      supabase
+        .from('wallets')
+        .select(`${WALLET_COLUMNS}, scope, owner_user_id`)
+        .eq('household_id', householdId)
+        .order('created_at', { ascending: true }),
+      supabase
+        .from('categories')
+        .select(
+          'id, section, group_key, group_label, resume_bucket, is_default, is_hidden, sort_order',
+        )
+        .eq('household_id', householdId)
+        .eq('section', 'cashflow_monthly')
+        .eq('is_hidden', false)
+        .order('sort_order', { ascending: true }),
+      supabase
+        .from('snapshots')
+        .select('id')
+        .eq('household_id', householdId)
+        .eq('year', year)
+        .eq('month', month)
+        .maybeSingle(),
+    ]);
+
+  let entries: CashflowEntryDTO[] = [];
+  if (snapshotRow?.id) {
+    const { data: entryRows } = await supabase
+      .from('entries')
+      .select(ENTRY_COLUMNS)
+      .eq('household_id', householdId)
+      .eq('snapshot_id', snapshotRow.id)
+      .eq('is_deleted', false)
+      .order('created_at', { ascending: true });
+    entries = ((entryRows ?? []) as RawEntryRow[]).map(mapEntryRow);
+  }
+
+  const cashflowCategories: CashflowCategoryDTO[] = (categoryRows ?? []).map(
+    (row) => ({
+      id: row.id as string,
+      section: row.section as 'cashflow_monthly' | 'cashflow_annual',
+      groupKey: row.group_key as string,
+      groupLabel: row.group_label as string,
+      resumeBucket: row.resume_bucket as CashflowCategoryDTO['resumeBucket'],
+      isDefault: Boolean(row.is_default),
+      isHidden: Boolean(row.is_hidden),
+      sortOrder: (row.sort_order as number) ?? 0,
+    }),
+  );
+
+  return {
+    wallets: ((walletRows ?? []) as RawWalletRow[]).map(mapWalletRow),
+    cashflowCategories,
+    cashflowEntries: entries,
   };
 }

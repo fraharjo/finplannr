@@ -27,6 +27,10 @@ const { recordTransactionMock, createWalletMock, mockSearchParamsState } = vi.ho
 vi.mock('next/navigation', () => ({
   usePathname: () => '/transaksi/baru',
   useSearchParams: () => mockSearchParamsState.current,
+  useRouter: () => ({
+    refresh: vi.fn(),
+    push: vi.fn(),
+  }),
 }));
 
 vi.mock('@/lib/actions/transactions', () => ({
