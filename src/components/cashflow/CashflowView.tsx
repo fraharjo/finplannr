@@ -1322,7 +1322,7 @@ export function CashflowView({
         {/* Navy Hero Card: Sisa Cashflow + Segmented Allocation Bar */}
         <section
           aria-label="Ringkasan cashflow"
-          className="rounded-[22px] bg-[#16205A] p-5 text-white shadow-sm"
+          className="rounded-2xl bg-gradient-to-br from-[#141E54] to-[#1D2B7A] p-5 text-white shadow-sm"
         >
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs text-white/75">

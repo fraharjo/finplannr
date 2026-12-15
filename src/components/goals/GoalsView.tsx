@@ -86,11 +86,21 @@ function createPresetForm(
     case 'vacation':
       return {
         editingId: null,
-        title: 'Dana Liburan Keluarga',
+        title: 'Konser / Healing 2027',
         category: 'vacation',
-        targetAmount: 15_000_000,
+        targetAmount: 3_500_000,
         currentAmount: 0,
         targetDate: getDefaultTargetDate(6),
+        notes: '',
+      };
+    case 'gadget':
+      return {
+        editingId: null,
+        title: 'Upgrade Gadget',
+        category: 'custom',
+        targetAmount: 12_000_000,
+        currentAmount: 0,
+        targetDate: getDefaultTargetDate(10),
         notes: '',
       };
     default:
@@ -278,40 +288,40 @@ export function GoalsView({
       )}
 
       {/* Navy Summary Card */}
-      <section className="rounded-[var(--radius-card)] bg-[#16205A] p-5 text-white shadow-sm">
+      <section className="rounded-2xl bg-gradient-to-br from-[#141E54] to-[#1D2B7A] p-5 text-white shadow-sm">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <p className="text-xs font-medium text-white/75">
               Total Dana Terkumpul
             </p>
-            <p className="mt-1 text-3xl font-extrabold tracking-tight text-[#7EE2B8] tabular-nums">
-              {formatRupiah(totalSaved)}
+            <p className="mt-1 font-display text-3xl font-extrabold tracking-tight text-[#7EE2B8] tabular-nums">
+              Rp {formatRupiah(totalSaved)}
             </p>
             <p className="mt-1 text-xs text-white/80 tabular-nums">
-              dari total target {formatRupiah(totalTarget)} ({overallPct}%)
+              dari total target Rp {formatRupiah(totalTarget)} ({overallPct}%)
             </p>
           </div>
           <button
             type="button"
             disabled={migrationPending || isPending}
             onClick={() => openPreset('custom')}
-            className="inline-flex min-h-[44px] items-center justify-center rounded-full bg-[#263DA8] px-4 text-xs font-semibold text-white transition-colors hover:bg-[#314BC2] disabled:opacity-50"
+            className="inline-flex min-h-[42px] items-center justify-center rounded-xl bg-white/15 px-4 text-xs font-semibold text-white transition-colors hover:bg-white/25 disabled:opacity-50"
           >
-            + Tambah Tujuan
+            + Tambah Target
           </button>
         </div>
 
         {/* Preset Quick Starts */}
         <div className="mt-4 border-t border-white/15 pt-4">
           <p className="text-[11px] font-medium text-white/75">
-            Template cepat:
+            Tambah cepat:
           </p>
           <div className="mt-2 flex flex-wrap gap-2">
             {[
               { key: 'emergency_fund', label: 'Dana Darurat' },
+              { key: 'vacation', label: 'Konser / Healing' },
+              { key: 'gadget', label: 'Upgrade Gadget' },
               { key: 'home', label: 'DP Rumah' },
-              { key: 'education', label: 'Pendidikan' },
-              { key: 'vacation', label: 'Liburan' },
             ].map((preset) => (
               <button
                 key={preset.key}
@@ -602,7 +612,7 @@ export function GoalsView({
                 {/* Actions */}
                 <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
                   <div className="flex flex-wrap gap-1.5">
-                    {[100_000, 500_000, 1_000_000].map((amount) => (
+                    {[250_000, 500_000, 1_000_000].map((amount) => (
                       <button
                         key={amount}
                         type="button"
@@ -610,7 +620,7 @@ export function GoalsView({
                         onClick={() => handleQuickAdd(goal.id, amount)}
                         className="inline-flex min-h-[34px] items-center rounded-full border border-border bg-canvas px-2.5 text-[11px] font-semibold text-accent transition-colors hover:border-accent/40 disabled:opacity-50"
                       >
-                        +{amount === 1_000_000 ? '1 jt' : `${amount / 1000} rb`}
+                        +{amount === 1_000_000 ? '1 jt' : `${amount / 1000}rb`}
                       </button>
                     ))}
                   </div>

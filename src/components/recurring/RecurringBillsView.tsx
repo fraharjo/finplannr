@@ -237,17 +237,17 @@ export function RecurringBillsView({
       )}
 
       {/* Navy Summary Card */}
-      <section className="rounded-[var(--radius-card)] bg-[#16205A] p-5 text-white shadow-sm">
+      <section className="rounded-2xl bg-gradient-to-br from-[#141E54] to-[#1D2B7A] p-5 text-white shadow-sm">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <p className="text-xs font-medium text-white/75">
-              Total Tagihan & Cicilan / Bulan
+              Total Tagihan Rutin / Bulan
             </p>
-            <p className="mt-1 text-3xl font-extrabold tracking-tight text-[#7EE2B8] tabular-nums">
-              {formatRupiah(totalMonthlyBills)}
+            <p className="mt-1 font-display text-3xl font-extrabold tracking-tight text-[#7EE2B8] tabular-nums">
+              Rp {formatRupiah(totalMonthlyBills)}
             </p>
             <p className="mt-1 text-xs text-white/80">
-              {paidThisMonth} lunas bulan ini · {pendingCount} menunggu bayar
+              {paidThisMonth} lunas bulan ini • {pendingCount} menunggu bayar
             </p>
           </div>
           <button
@@ -256,7 +256,7 @@ export function RecurringBillsView({
             onClick={() =>
               openPreset({ title: '', amount: 500_000, dueDay: 10, hasTenor: false })
             }
-            className="inline-flex min-h-[44px] items-center justify-center rounded-full bg-[#263DA8] px-4 text-xs font-semibold text-white transition-colors hover:bg-[#314BC2] disabled:opacity-50"
+            className="inline-flex min-h-[42px] items-center justify-center rounded-xl bg-white/15 px-4 text-xs font-semibold text-white transition-colors hover:bg-white/25 disabled:opacity-50"
           >
             + Tambah Tagihan
           </button>
@@ -264,35 +264,34 @@ export function RecurringBillsView({
 
         <div className="mt-4 border-t border-white/15 pt-4">
           <p className="text-[11px] font-medium text-white/75">
-            Template cepat:
+            Tambah cepat:
           </p>
           <div className="mt-2 flex flex-wrap gap-2">
             {[
               {
-                title: 'KPR / Sewa Rumah',
-                amount: 3_500_000,
-                dueDay: 5,
-                hasTenor: true,
-                totalInstallments: 120,
-              },
-              {
-                title: 'Cicilan Kendaraan',
+                title: 'Bayar Kost',
                 amount: 1_800_000,
-                dueDay: 10,
-                hasTenor: true,
-                totalInstallments: 36,
+                dueDay: 1,
+                hasTenor: false,
               },
               {
-                title: 'Listrik PLN',
-                amount: 450_000,
-                dueDay: 15,
+                title: 'Spotify & Netflix',
+                amount: 125_000,
+                dueDay: 5,
                 hasTenor: false,
               },
               {
                 title: 'Internet / WiFi',
-                amount: 350_000,
+                amount: 275_000,
                 dueDay: 20,
                 hasTenor: false,
+              },
+              {
+                title: 'Tagihan PayLater',
+                amount: 450_000,
+                dueDay: 25,
+                hasTenor: true,
+                totalInstallments: 6,
               },
             ].map((preset) => (
               <button
@@ -604,10 +603,10 @@ export function RecurringBillsView({
                       className="inline-flex min-h-[38px] items-center rounded-full bg-accent px-4 text-xs font-semibold text-white transition-colors hover:bg-[#1E338C] disabled:opacity-40"
                     >
                       {status === 'paid' || status === 'completed'
-                        ? 'Sudah Dicatat'
+                        ? 'Lunas ✓'
                         : isBusy
                           ? 'Mencatat...'
-                          : 'Catat 1-Klik'}
+                          : 'Tandai Lunas'}
                     </button>
 
                     {status === 'paid' && (

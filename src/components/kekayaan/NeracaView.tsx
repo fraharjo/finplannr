@@ -685,7 +685,7 @@ export function NeracaView({
         {/* Navy Hero Card: Period Switcher + Kekayaan Bersih + Trend Chart */}
         <section
           aria-label="Ringkasan kekayaan bersih"
-          className="rounded-[22px] bg-[#16205A] p-5 text-white shadow-sm"
+          className="rounded-2xl bg-gradient-to-br from-[#141E54] to-[#1D2B7A] p-5 text-white shadow-sm"
         >
           <div className="flex items-center justify-between gap-2">
             <div
@@ -1012,6 +1012,201 @@ export function NeracaView({
         )}
 
         {/* Neraca Category Accordions */}
+        {/* 3-Group Gen Z Account Overview (Kas & E-Wallet, Investasi, Utang & PayLater) */}
+        {(() => {
+          const liquidCat = categories.find((c) => c.groupKey === 'asset_liquid');
+          const investCat = categories.find((c) => c.groupKey === 'asset_invest');
+          const nonLiquidCat = categories.find(
+            (c) => c.groupKey === 'asset_nonliquid',
+          );
+          const debtShortCat = categories.find(
+            (c) => c.groupKey === 'debt_short',
+          );
+          const debtLongCat = categories.find((c) => c.groupKey === 'debt_long');
+
+          const liquidEntries = (
+            liquidCat ? (entriesByCategory.get(liquidCat.id) ?? []) : []
+          ).filter((e) => (draftAmounts[e.id] ?? e.amount) > 0);
+          const investEntries = [
+            ...(investCat ? (entriesByCategory.get(investCat.id) ?? []) : []),
+            ...(nonLiquidCat
+              ? (entriesByCategory.get(nonLiquidCat.id) ?? [])
+              : []),
+          ].filter((e) => (draftAmounts[e.id] ?? e.amount) > 0);
+          const debtEntries = [
+            ...(debtShortCat
+              ? (entriesByCategory.get(debtShortCat.id) ?? [])
+              : []),
+            ...(debtLongCat
+              ? (entriesByCategory.get(debtLongCat.id) ?? [])
+              : []),
+          ].filter((e) => (draftAmounts[e.id] ?? e.amount) > 0);
+
+          const kasTotal =
+            wallets.reduce((s, w) => s + w.balance, 0) +
+            liquidEntries.reduce(
+              (s, e) => s + (draftAmounts[e.id] ?? e.amount),
+              0,
+            );
+          const investTotal = investEntries.reduce(
+            (s, e) => s + (draftAmounts[e.id] ?? e.amount),
+            0,
+          );
+          const debtTotal = debtEntries.reduce(
+            (s, e) => s + (draftAmounts[e.id] ?? e.amount),
+            0,
+          );
+
+          return (
+            <div className="space-y-3">
+              {/* Group 1: Kas & E-Wallet */}
+              <section className="rounded-2xl border border-border/80 bg-surface p-4 shadow-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h2 className="font-display text-sm font-bold text-text-primary">
+                      Kas &amp; E-Wallet
+                    </h2>
+                    <p className="text-[11px] text-text-secondary">
+                      Uang siap pakai sehari-hari
+                    </p>
+                  </div>
+                  <span className="font-display text-sm font-extrabold text-text-primary tabular-nums">
+                    {privacyMasked ? 'Rp •••••' : `Rp ${formatRupiah(kasTotal)}`}
+                  </span>
+                </div>
+                {wallets.length === 0 && liquidEntries.length === 0 ? (
+                  <p className="mt-3 rounded-xl bg-canvas px-3 py-2.5 text-xs text-text-secondary">
+                    Belum ada dompet. Klik + Tambah di atas untuk mulai.
+                  </p>
+                ) : (
+                  <ul className="mt-3 divide-y divide-border/70">
+                    {wallets.map((w) => (
+                      <li key={w.id}>
+                        <button
+                          type="button"
+                          onClick={() => setAdjustingWallet(w)}
+                          className="flex w-full items-center justify-between gap-2 py-2.5 text-left text-xs transition-colors hover:text-accent"
+                        >
+                          <span className="font-semibold text-text-primary">
+                            {w.name}
+                          </span>
+                          <span className="font-bold text-text-primary tabular-nums">
+                            {privacyMasked
+                              ? 'Rp •••••'
+                              : `Rp ${formatRupiah(w.balance)}`}
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                    {liquidEntries.map((e) => (
+                      <li key={e.id}>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            liquidCat && setSelectedCategoryId(liquidCat.id)
+                          }
+                          className="flex w-full items-center justify-between gap-2 py-2.5 text-left text-xs transition-colors hover:text-accent"
+                        >
+                          <span className="font-semibold text-text-primary">
+                            {e.name}
+                          </span>
+                          <span className="font-bold text-text-primary tabular-nums">
+                            {privacyMasked
+                              ? 'Rp •••••'
+                              : `Rp ${formatRupiah(draftAmounts[e.id] ?? e.amount)}`}
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+
+              {/* Group 2: Investasi */}
+              <section className="rounded-2xl border border-border/80 bg-surface p-4 shadow-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h2 className="font-display text-sm font-bold text-text-primary">
+                      Investasi &amp; Aset
+                    </h2>
+                    <p className="text-[11px] text-text-secondary">
+                      Reksa dana, saham, emas, properti
+                    </p>
+                  </div>
+                  <span className="font-display text-sm font-extrabold text-text-primary tabular-nums">
+                    {privacyMasked
+                      ? 'Rp •••••'
+                      : `Rp ${formatRupiah(investTotal)}`}
+                  </span>
+                </div>
+                {investEntries.length > 0 && (
+                  <ul className="mt-3 divide-y divide-border/70">
+                    {investEntries.map((e) => (
+                      <li key={e.id}>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedCategoryId(e.categoryId)}
+                          className="flex w-full items-center justify-between gap-2 py-2.5 text-left text-xs transition-colors hover:text-accent"
+                        >
+                          <span className="font-semibold text-text-primary">
+                            {e.name}
+                          </span>
+                          <span className="font-bold text-text-primary tabular-nums">
+                            {privacyMasked
+                              ? 'Rp •••••'
+                              : `Rp ${formatRupiah(draftAmounts[e.id] ?? e.amount)}`}
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+
+              {/* Group 3: Utang & PayLater */}
+              <section className="rounded-2xl border border-border/80 bg-surface p-4 shadow-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h2 className="font-display text-sm font-bold text-text-primary">
+                      Utang &amp; PayLater
+                    </h2>
+                    <p className="text-[11px] text-text-secondary">
+                      Tagihan yang perlu dilunasi
+                    </p>
+                  </div>
+                  <span className="font-display text-sm font-extrabold text-status-danger tabular-nums">
+                    {privacyMasked
+                      ? 'Rp •••••'
+                      : `Rp ${formatRupiah(debtTotal)}`}
+                  </span>
+                </div>
+                {debtEntries.length > 0 && (
+                  <ul className="mt-3 divide-y divide-border/70">
+                    {debtEntries.map((e) => (
+                      <li key={e.id}>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedCategoryId(e.categoryId)}
+                          className="flex w-full items-center justify-between gap-2 py-2.5 text-left text-xs transition-colors hover:text-accent"
+                        >
+                          <span className="font-semibold text-text-primary">
+                            {e.name}
+                          </span>
+                          <span className="font-bold text-status-danger tabular-nums">
+                            {privacyMasked
+                              ? 'Rp •••••'
+                              : `Rp ${formatRupiah(draftAmounts[e.id] ?? e.amount)}`}
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            </div>
+          );
+        })()}
+
         {categories.length === 0 ? (
           <section className="rounded-[var(--radius-card)] border border-border bg-surface p-5 text-center">
             <p className="text-sm font-semibold text-text-primary">
