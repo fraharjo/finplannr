@@ -116,6 +116,10 @@ export function NeracaView({
   const [conflictBanner, setConflictBanner] = useState<string | null>(null);
   const [actionErrorBanner, setActionErrorBanner] = useState<string | null>(null);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
+  const [dismissedKprHint, setDismissedKprHint] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return window.localStorage.getItem('finplannr_dismiss_kpr_hint') === '1';
+  });
 
   // Sheets & dialogs
   const [adjustingWallet, setAdjustingWallet] = useState<WalletDTO | null>(null);
@@ -755,14 +759,14 @@ export function NeracaView({
                     ? 'border border-white/25 bg-white/10 text-white/90'
                     : summary.netWorth >= 0
                       ? 'bg-[#7EE2B8]/20 text-[#7EE2B8]'
-                      : 'bg-[#FF9D8A]/20 text-[#FF9D8A]',
+                      : 'bg-rose-400/20 text-rose-200',
                 ].join(' ')}
               >
                 {summary.totalAssets === 0 && summary.totalDebt === 0
                   ? 'Belum diisi'
                   : summary.netWorth >= 0
                     ? 'Positif'
-                    : 'Defisit'}
+                    : 'Utang > Aset'}
               </span>
             </div>
           </div>
@@ -775,19 +779,19 @@ export function NeracaView({
                 ? 'text-white'
                 : summary.netWorth >= 0
                   ? 'text-[#7EE2B8]'
-                  : 'text-[#FF9D8A]',
+                  : 'text-rose-200',
             ].join(' ')}
           >
             {privacyMasked ? 'Rp •••••' : formatSignedRupiah(summary.netWorth)}
           </p>
 
-          {previousMonthNetWorth !== null && (
+          {previousMonthNetWorth !== null ? (
             <p
               className={[
                 'mt-2 text-xs font-semibold tabular-nums',
                 summary.netWorth - previousMonthNetWorth >= 0
                   ? 'text-[#7EE2B8]'
-                  : 'text-[#FF9D8A]',
+                  : 'text-rose-200',
               ].join(' ')}
             >
               {privacyMasked
@@ -799,9 +803,13 @@ export function NeracaView({
                     return `${arrow}${prefix}Rp ${formatRupiah(Math.abs(delta))} dari bulan lalu`;
                   })()}
             </p>
-          )}
+          ) : (summary.totalAssets > 0 || summary.totalDebt > 0) ? (
+            <p className="mt-2 text-xs text-white/60">
+              Belum ada data bulan lalu
+            </p>
+          ) : null}
 
-          {netWorthHistory.length >= 2 && (() => {
+          {netWorthHistory.length >= 2 ? (() => {
             const values = netWorthHistory.map((p) => p.netWorth);
             const minVal = Math.min(...values);
             const maxVal = Math.max(...values);
@@ -824,7 +832,7 @@ export function NeracaView({
             const pointsStr = coords
               .map((c) => `${c.x.toFixed(1)},${c.y.toFixed(1)}`)
               .join(' ');
-            const areaStr = `${padX},${height} ${pointsStr} ${coords[coords.length - 1].x.toFixed(1)},${height}`;
+            const areaStr = `${coords[0].x.toFixed(1)},${height} ${pointsStr} ${coords[coords.length - 1].x.toFixed(1)},${height}`;
             const lastPt = coords[coords.length - 1];
 
             return (
@@ -864,7 +872,11 @@ export function NeracaView({
                 </div>
               </div>
             );
-          })()}
+          })() : (summary.totalAssets > 0 || summary.totalDebt > 0) ? (
+            <p className="mt-3 text-[11px] text-white/60">
+              Grafik tren muncul setelah ada 2 bulan data.
+            </p>
+          ) : null}
         </section>
 
         {/* Asset vs Debt Summary Bar */}
@@ -887,42 +899,135 @@ export function NeracaView({
               </strong>
             </span>
           </div>
-          {summary.totalAssets > 0 && (() => {
-            const liquid =
-              categories
+          {(summary.totalAssets > 0 || summary.totalDebt > 0) && (() => {
+            const totalPool = Math.max(1, summary.totalAssets + summary.totalDebt);
+            const liquidPct =
+              (categories
                 .filter((c) => c.groupKey === 'asset_liquid')
                 .reduce((s, c) => s + (categoryTotals.get(c.id) ?? 0), 0) /
-              summary.totalAssets;
-            const invest =
-              categories
+                totalPool) *
+              100;
+            const investPct =
+              (categories
                 .filter((c) => c.groupKey === 'asset_invest')
                 .reduce((s, c) => s + (categoryTotals.get(c.id) ?? 0), 0) /
-              summary.totalAssets;
-            const nonLiquid = Math.max(0, 1 - liquid - invest);
+                totalPool) *
+              100;
+            const nonLiquidPct =
+              (categories
+                .filter((c) => c.groupKey === 'asset_nonliquid')
+                .reduce((s, c) => s + (categoryTotals.get(c.id) ?? 0), 0) /
+                totalPool) *
+              100;
+            const debtPct = (summary.totalDebt / totalPool) * 100;
+
             return (
               <div
                 aria-hidden="true"
                 className="mt-2 flex h-2.5 w-full gap-0.5 overflow-hidden rounded-full bg-border"
               >
-                {liquid > 0 && (
+                {liquidPct > 0 && (
                   <div
-                    style={{ width: `${liquid * 100}%`, backgroundColor: '#3FBF8F' }}
+                    style={{ width: `${liquidPct}%`, backgroundColor: '#3FBF8F' }}
                   />
                 )}
-                {invest > 0 && (
+                {investPct > 0 && (
                   <div
-                    style={{ width: `${invest * 100}%`, backgroundColor: '#4A63D8' }}
+                    style={{ width: `${investPct}%`, backgroundColor: '#4A63D8' }}
                   />
                 )}
-                {nonLiquid > 0 && (
+                {nonLiquidPct > 0 && (
                   <div
-                    style={{ width: `${nonLiquid * 100}%`, backgroundColor: '#9AA8EE' }}
+                    style={{
+                      width: `${nonLiquidPct}%`,
+                      backgroundColor: '#9AA8EE',
+                    }}
+                  />
+                )}
+                {debtPct > 0 && (
+                  <div
+                    style={{ width: `${debtPct}%`, backgroundColor: '#F87171' }}
                   />
                 )}
               </div>
             );
           })()}
         </section>
+
+        {/* Soft KPR vs Property Asset Reminder */}
+        {(() => {
+          if (dismissedKprHint) return null;
+          const nonLiquidCat = categories.find(
+            (c) => c.groupKey === 'asset_nonliquid',
+          );
+          const nonLiquidTotal = nonLiquidCat
+            ? (categoryTotals.get(nonLiquidCat.id) ?? 0)
+            : 0;
+          const kprTotal = entries
+            .filter(
+              (e) =>
+                !e.isDeleted &&
+                (draftAmounts[e.id] ?? e.amount) > 0 &&
+                (e.isMortgage || e.name.toLowerCase().includes('kpr')),
+            )
+            .reduce((s, e) => s + (draftAmounts[e.id] ?? e.amount), 0);
+
+          if (kprTotal <= 0 || nonLiquidTotal > 0 || !nonLiquidCat) {
+            return null;
+          }
+
+          return (
+            <div className="flex items-start justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-xs text-amber-950">
+              <div className="min-w-0 flex-1">
+                <p className="leading-relaxed">
+                  Ada KPR <strong>Rp {formatRupiah(kprTotal)}</strong>, tapi
+                  belum ada aset properti. Kekayaan bersih bisa terlihat lebih
+                  rendah dari kenyataan.
+                </p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedCategoryId(nonLiquidCat.id)}
+                    className="rounded-lg bg-amber-900 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-amber-800"
+                  >
+                    Tambah aset rumah
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDismissedKprHint(true);
+                      if (typeof window !== 'undefined') {
+                        window.localStorage.setItem(
+                          'finplannr_dismiss_kpr_hint',
+                          '1',
+                        );
+                      }
+                    }}
+                    className="rounded-lg px-2 py-1.5 text-[11px] font-semibold text-amber-800 hover:underline"
+                  >
+                    Nanti aja
+                  </button>
+                </div>
+              </div>
+              <button
+                type="button"
+                aria-label="Tutup pengingat KPR"
+                onClick={() => {
+                  setDismissedKprHint(true);
+                  if (typeof window !== 'undefined') {
+                    window.localStorage.setItem(
+                      'finplannr_dismiss_kpr_hint',
+                      '1',
+                    );
+                  }
+                }}
+                className="text-xs font-bold text-amber-800 hover:text-amber-950"
+              >
+                ✕
+              </button>
+            </div>
+          );
+        })()}
 
         {!isActiveMonth && (
           <div className="flex items-center justify-between gap-3 rounded-[var(--radius-card)] border border-status-warn/40 bg-[#FEF3C7] px-3.5 py-2.5 text-xs text-[#92400E]">
@@ -1127,7 +1232,7 @@ export function NeracaView({
                 <div className="flex items-center justify-between gap-2">
                   <div>
                     <h2 className="font-display text-sm font-bold text-text-primary">
-                      Investasi &amp; Aset
+                      Investasi &amp; Aset Tidak Lancar
                     </h2>
                     <p className="text-[11px] text-text-secondary">
                       Reksa dana, saham, emas, properti
@@ -1253,7 +1358,7 @@ export function NeracaView({
                           <span className="shrink-0 text-xs text-text-secondary">
                             ({filledCount + activeWalletCount > 0
                               ? `${filledCount + activeWalletCount} terisi`
-                              : `${catEntries.length + activeWalletCount} pos`})
+                              : 'Kosong'})
                           </span>
                         </div>
                         <p className="mt-0.5 text-xs text-text-secondary">

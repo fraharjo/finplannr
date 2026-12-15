@@ -393,19 +393,28 @@ export async function loadNeracaPageData(params: {
       'Des',
     ];
 
-    netWorthHistory = [...eligibleSnapshots].reverse().map((snap) => {
-      const sId = snap.id as string;
-      const sYear = snap.year as number;
-      const sMonth = snap.month as number;
-      const sums = totalsBySnap.get(sId) ?? { assets: 0, debt: 0 };
-      const extraWallet = sId === snapshotId && isActiveMonth ? walletBalanceTotal : 0;
-      return {
-        year: sYear,
-        month: sMonth,
-        label: `${SHORT_MONTHS[Math.max(0, sMonth - 1)]} ${String(sYear).slice(-2)}`,
-        netWorth: sums.assets + extraWallet - sums.debt,
-      };
-    });
+    netWorthHistory = [...eligibleSnapshots]
+      .reverse()
+      .map((snap) => {
+        const sId = snap.id as string;
+        const sYear = snap.year as number;
+        const sMonth = snap.month as number;
+        const sums = totalsBySnap.get(sId) ?? { assets: 0, debt: 0 };
+        const extraWallet =
+          sId === snapshotId && isActiveMonth ? walletBalanceTotal : 0;
+        const hasRealData =
+          sums.assets > 0 || sums.debt > 0 || extraWallet > 0;
+        if (!hasRealData) {
+          return null;
+        }
+        return {
+          year: sYear,
+          month: sMonth,
+          label: `${SHORT_MONTHS[Math.max(0, sMonth - 1)]} ${String(sYear).slice(-2)}`,
+          netWorth: sums.assets + extraWallet - sums.debt,
+        };
+      })
+      .filter((pt): pt is NetWorthTrendPoint => pt !== null);
   }
 
   const prevYear = params.month === 1 ? params.year - 1 : params.year;
