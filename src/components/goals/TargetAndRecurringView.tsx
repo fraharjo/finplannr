@@ -44,7 +44,7 @@ export function TargetAndRecurringView({
         <div
           role="tablist"
           aria-label="Sub-menu Target dan Rutin"
-          className="grid grid-cols-2 gap-1 rounded-xl border border-border bg-surface p-1 shadow-xs"
+          className="inline-flex rounded-xl border border-border bg-surface p-1 shadow-xs"
         >
           {(
             [
@@ -61,7 +61,7 @@ export function TargetAndRecurringView({
                 aria-selected={active}
                 onClick={() => setActiveTab(item.id)}
                 className={[
-                  'min-h-[40px] rounded-lg px-3 text-xs font-semibold transition-colors',
+                  'min-h-[38px] rounded-lg px-4 text-xs font-semibold transition-colors',
                   active
                     ? 'bg-accent text-white shadow-xs'
                     : 'text-text-secondary hover:text-text-primary',

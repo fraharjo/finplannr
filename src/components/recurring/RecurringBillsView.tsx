@@ -11,7 +11,6 @@ import {
 import {
   getBillDueStatus,
   getCurrentJakartaPeriod,
-  type BillDueStatus,
   type RecurringBillDTO,
 } from '@/lib/actions/recurring-rules';
 import type { WalletDTO } from '@/lib/actions/wallets-rules';
@@ -33,32 +32,6 @@ interface BillFormState {
   totalInstallments: number;
   paidInstallments: number;
 }
-
-const STATUS_BADGE: Record<
-  BillDueStatus,
-  { label: string; className: string }
-> = {
-  completed: {
-    label: 'Cicilan Lunas',
-    className: 'bg-success-soft text-success',
-  },
-  paid: {
-    label: 'Lunas Bulan Ini',
-    className: 'bg-success-soft text-success',
-  },
-  overdue: {
-    label: 'Lewat Jatuh Tempo',
-    className: 'bg-danger-soft text-danger',
-  },
-  due_soon: {
-    label: 'Segera Jatuh Tempo',
-    className: 'bg-warning-soft text-warning',
-  },
-  upcoming: {
-    label: 'Terjadwal',
-    className: 'bg-canvas text-text-secondary',
-  },
-};
 
 export function RecurringBillsView({
   initialBills,
@@ -237,32 +210,20 @@ export function RecurringBillsView({
       )}
 
       {/* Navy Summary Card */}
-      <section className="rounded-2xl bg-gradient-to-br from-[#141E54] to-[#1D2B7A] p-5 text-white shadow-sm">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <p className="text-xs font-medium text-white/75">
-              Total Tagihan Rutin / Bulan
-            </p>
-            <p className="mt-1 font-display text-3xl font-extrabold tracking-tight text-[#7EE2B8] tabular-nums">
-              Rp {formatRupiah(totalMonthlyBills)}
-            </p>
-            <p className="mt-1 text-xs text-white/80">
-              {paidThisMonth} lunas bulan ini • {pendingCount} menunggu bayar
-            </p>
-          </div>
-          <button
-            type="button"
-            disabled={migrationPending || isPending}
-            onClick={() =>
-              openPreset({ title: '', amount: 500_000, dueDay: 10, hasTenor: false })
-            }
-            className="inline-flex min-h-[42px] items-center justify-center rounded-xl bg-white/15 px-4 text-xs font-semibold text-white transition-colors hover:bg-white/25 disabled:opacity-50"
-          >
-            + Tambah Tagihan
-          </button>
+      <section className="rounded-2xl bg-gradient-to-br from-[#141E54] to-[#1D2B7A] p-6 text-white shadow-sm">
+        <div>
+          <p className="text-xs font-medium text-white/75">
+            Total Tagihan Rutin / Bulan
+          </p>
+          <p className="mt-1 font-display text-3xl font-extrabold tracking-tight text-white tabular-nums">
+            Rp {formatRupiah(totalMonthlyBills)}
+          </p>
+          <p className="mt-1 text-xs text-white/75">
+            {paidThisMonth} lunas bulan ini • {pendingCount} menunggu bayar
+          </p>
         </div>
 
-        <div className="mt-4 border-t border-white/15 pt-4">
+        <div className="mt-5 border-t border-white/15 pt-4">
           <p className="text-[11px] font-medium text-white/75">
             Tambah cepat:
           </p>
@@ -293,15 +254,22 @@ export function RecurringBillsView({
                 hasTenor: true,
                 totalInstallments: 6,
               },
+              {
+                title: '',
+                label: 'Tagihan Lainnya',
+                amount: 500_000,
+                dueDay: 10,
+                hasTenor: false,
+              },
             ].map((preset) => (
               <button
-                key={preset.title}
+                key={preset.label ?? preset.title}
                 type="button"
                 disabled={migrationPending || isPending}
                 onClick={() => openPreset(preset)}
-                className="inline-flex min-h-[34px] items-center rounded-full border border-white/20 bg-white/10 px-3 text-xs font-medium text-white transition-colors hover:bg-white/20 disabled:opacity-50"
+                className="inline-flex min-h-[34px] items-center rounded-full border border-white/20 bg-white/10 px-3.5 text-xs font-semibold text-white transition-colors hover:bg-white/20 disabled:opacity-50"
               >
-                + {preset.title}
+                + {preset.label ?? preset.title}
               </button>
             ))}
           </div>
@@ -521,10 +489,9 @@ export function RecurringBillsView({
           </p>
         </section>
       ) : (
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="space-y-3">
           {bills.map((bill) => {
             const status = getBillDueStatus(bill, periodKey, day);
-            const badge = STATUS_BADGE[status];
             const isBusy = busyBillId === bill.id;
             const tenorPct =
               bill.totalInstallments && bill.totalInstallments > 0
@@ -539,97 +506,77 @@ export function RecurringBillsView({
             return (
               <article
                 key={bill.id}
-                className="flex flex-col justify-between rounded-[var(--radius-card)] border border-border bg-surface p-5"
+                className="rounded-2xl border border-border/80 bg-surface p-4 shadow-xs"
               >
-                <div>
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <h3 className="truncate text-base font-bold text-text-primary">
-                        {bill.title}
-                      </h3>
-                      <p className="mt-0.5 text-xs text-text-secondary">
-                        Jatuh tempo tgl {bill.dueDay}
-                        {bill.walletId && walletNameById.get(bill.walletId)
-                          ? ` · ${walletNameById.get(bill.walletId)}`
-                          : ''}
-                      </p>
-                    </div>
-                    <span
-                      className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold ${badge.className}`}
-                    >
-                      {badge.label}
-                    </span>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <h3 className="truncate font-display text-sm font-bold text-text-primary">
+                      {bill.title}
+                    </h3>
+                    <p className="mt-0.5 text-xs text-text-secondary tabular-nums">
+                      Jatuh tempo Tgl {bill.dueDay} • Rp{' '}
+                      {formatRupiah(bill.amount)}
+                      {bill.walletId && walletNameById.get(bill.walletId)
+                        ? ` • ${walletNameById.get(bill.walletId)}`
+                        : ''}
+                    </p>
                   </div>
 
-                  <p className="mt-3 text-xl font-extrabold text-text-primary tabular-nums">
-                    {formatRupiah(bill.amount)}
-                    <span className="text-xs font-normal text-text-secondary">
-                      {' '}
-                      / bln
-                    </span>
-                  </p>
-
-                  {bill.totalInstallments !== null && tenorPct !== null && (
-                    <div className="mt-3 rounded-[var(--radius-control)] bg-canvas p-3">
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="font-semibold text-text-primary">
-                          Tenor Cicilan
+                  <div className="flex shrink-0 items-center gap-2">
+                    {status === 'paid' || status === 'completed' ? (
+                      <>
+                        <span className="inline-flex min-h-[34px] items-center rounded-xl bg-emerald-50 px-3 text-xs font-bold text-status-safe">
+                          Lunas ✓
                         </span>
-                        <span className="font-bold text-accent tabular-nums">
-                          {bill.paidInstallments} / {bill.totalInstallments} bln
-                        </span>
-                      </div>
-                      <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-surface">
-                        <div
-                          className="h-full rounded-full bg-[#3FBF8F]"
-                          style={{ width: `${tenorPct}%` }}
-                        />
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                <div className="mt-4 flex items-center justify-between gap-2 border-t border-border pt-3">
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      disabled={
-                        isPending ||
-                        isBusy ||
-                        status === 'paid' ||
-                        status === 'completed'
-                      }
-                      onClick={() => handleRecordPayment(bill)}
-                      className="inline-flex min-h-[38px] items-center rounded-full bg-accent px-4 text-xs font-semibold text-white transition-colors hover:bg-[#1E338C] disabled:opacity-40"
-                    >
-                      {status === 'paid' || status === 'completed'
-                        ? 'Lunas ✓'
-                        : isBusy
-                          ? 'Mencatat...'
-                          : 'Tandai Lunas'}
-                    </button>
-
-                    {status === 'paid' && (
+                        {status === 'paid' && (
+                          <button
+                            type="button"
+                            disabled={isPending || isBusy}
+                            onClick={() => handleUndoPayment(bill)}
+                            className="inline-flex min-h-[34px] items-center rounded-xl border border-border bg-canvas px-2.5 text-[11px] font-semibold text-text-secondary transition-colors hover:border-accent/40 hover:text-accent disabled:opacity-40"
+                          >
+                            {isBusy ? '...' : 'Undo'}
+                          </button>
+                        )}
+                      </>
+                    ) : (
                       <button
                         type="button"
                         disabled={isPending || isBusy}
-                        onClick={() => handleUndoPayment(bill)}
-                        className="inline-flex min-h-[38px] items-center rounded-full border border-border bg-canvas px-3 text-xs font-semibold text-text-secondary transition-colors hover:border-accent/40 hover:text-accent disabled:opacity-40"
+                        onClick={() => handleRecordPayment(bill)}
+                        className="inline-flex min-h-[36px] items-center rounded-xl bg-accent px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[#2938A3] disabled:opacity-40"
                       >
-                        {isBusy ? '...' : 'Undo'}
+                        {isBusy ? 'Mencatat...' : 'Tandai Lunas'}
                       </button>
                     )}
-                  </div>
 
-                  <button
-                    type="button"
-                    disabled={isPending || isBusy}
-                    onClick={() => handleDelete(bill)}
-                    className="text-xs font-semibold text-danger hover:underline disabled:opacity-50"
-                  >
-                    Hapus
-                  </button>
+                    <button
+                      type="button"
+                      disabled={isPending || isBusy}
+                      onClick={() => handleDelete(bill)}
+                      className="text-[11px] font-semibold text-status-danger hover:underline disabled:opacity-50"
+                    >
+                      Hapus
+                    </button>
+                  </div>
                 </div>
+
+                {bill.totalInstallments !== null && tenorPct !== null && (
+                  <div className="mt-3">
+                    <div className="flex items-center justify-between text-[11px] text-text-secondary tabular-nums">
+                      <span>Tenor Cicilan</span>
+                      <span className="font-semibold text-text-primary">
+                        {bill.paidInstallments} / {bill.totalInstallments} bln
+                      </span>
+                    </div>
+                    <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+                      <div
+                        className="h-full rounded-full bg-accent"
+                        style={{ width: `${tenorPct}%` }}
+                      />
+                    </div>
+                  </div>
+                )}
               </article>
             );
           })}

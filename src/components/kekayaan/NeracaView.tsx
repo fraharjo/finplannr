@@ -680,8 +680,8 @@ export function NeracaView({
             onSelectAdjustWallet={(w) => setAdjustingWallet(w)}
           />
         ) : (
-          <div className="space-y-4 lg:grid lg:grid-cols-12 lg:items-start lg:gap-6 lg:space-y-0">
-            <div className="space-y-4 lg:col-span-5">
+          <div className="space-y-4">
+            <div className="space-y-4">
         {/* Navy Hero Card: Period Switcher + Kekayaan Bersih + Trend Chart */}
         <section
           aria-label="Ringkasan kekayaan bersih"
@@ -956,7 +956,7 @@ export function NeracaView({
         )}
             </div>
 
-            <div className="space-y-4 lg:col-span-7">
+            <div className="space-y-4">
 
         {/* Status / Conflict / Error Banners */}
         {statusNotice && (
