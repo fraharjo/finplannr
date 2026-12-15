@@ -32,6 +32,9 @@ import type { PosTemplateItem } from '@/lib/finance/cashflow-suggestions';
 import { formatRupiah } from '@/lib/format/rupiah';
 import { AddEntrySheet } from './AddEntrySheet';
 import { CashflowCategoryDetail } from './CashflowCategoryDetail';
+import { TransactionsHistoryView } from '@/components/transaksi/TransactionsHistoryView';
+import type { WalletDTO } from '@/lib/actions/wallets-rules';
+import type { TransactionHistoryItem } from '@/lib/finance/transactions-loader';
 
 export interface CashflowViewProps {
   householdName: string;
@@ -47,6 +50,11 @@ export interface CashflowViewProps {
   monthlyEstimateRange?: OnboardingMetadata['monthlyEstimateRange'];
   previousMonthEntries?: CashflowEntryDTO[];
   historicalNamesByCategory?: Record<string, string[]>;
+  initialTab?: 'budget' | 'riwayat';
+  transactionsData?: {
+    wallets: WalletDTO[];
+    transactions: TransactionHistoryItem[];
+  };
 }
 
 type RowSaveState =
@@ -124,8 +132,13 @@ export function CashflowView({
   monthlyEstimateRange = null,
   previousMonthEntries = [],
   historicalNamesByCategory = {},
+  initialTab = 'budget',
+  transactionsData,
 }: CashflowViewProps) {
   const router = useRouter();
+  const [activeMainTab, setActiveMainTab] = useState<'budget' | 'riwayat'>(
+    initialTab,
+  );
   const [isNavigating, startTransition] = useTransition();
   const [isApplyingTemplate, setIsApplyingTemplate] = useState(false);
   const [dismissedTemplate, setDismissedTemplate] = useState(false);
@@ -906,11 +919,54 @@ export function CashflowView({
 
   return (
     <AppShell
-      title="Cashflow"
+      title="Budget & Transaksi"
       subtitle={householdName}
-      headerAction={headerAction}
+      headerAction={activeMainTab === 'budget' ? headerAction : undefined}
     >
       <div className="space-y-4">
+        {transactionsData && (
+          <div
+            role="tablist"
+            aria-label="Sub-menu Budget dan Transaksi"
+            className="grid grid-cols-2 gap-1 rounded-xl border border-border bg-surface p-1 shadow-xs"
+          >
+            {(
+              [
+                { id: 'budget', label: 'Budget Bulanan' },
+                { id: 'riwayat', label: 'Riwayat Transaksi' },
+              ] as const
+            ).map((t) => {
+              const active = activeMainTab === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setActiveMainTab(t.id)}
+                  className={[
+                    'min-h-[40px] rounded-lg px-3 text-xs font-semibold transition-colors',
+                    active
+                      ? 'bg-accent text-white shadow-xs'
+                      : 'text-text-secondary hover:text-text-primary',
+                  ].join(' ')}
+                >
+                  {t.label}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {activeMainTab === 'riwayat' && transactionsData ? (
+          <TransactionsHistoryView
+            embedded
+            householdName={householdName}
+            wallets={transactionsData.wallets}
+            transactions={transactionsData.transactions}
+          />
+        ) : (
+          <>
         {fromCheckUp && (
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-card)] border border-accent/30 bg-[#EFF6FF] px-3.5 py-2.5 text-xs">
             <span className="font-semibold text-accent">
@@ -1893,6 +1949,8 @@ export function CashflowView({
               ))}
             </ul>
           </section>
+        )}
+          </>
         )}
       </div>
 

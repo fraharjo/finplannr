@@ -7,11 +7,12 @@ import {
   type CashflowPeriod,
 } from '@/lib/actions/entries-rules';
 import { loadCashflowPageData } from '@/lib/finance/cashflow-loader';
+import { loadTransactionsPageData } from '@/lib/finance/transactions-loader';
 
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: 'Cashflow | FinPlannr',
+  title: 'Budget & Transaksi | FinPlannr',
 };
 
 interface CashflowPageProps {
@@ -35,7 +36,15 @@ export default async function CashflowPage({
   const initialPeriod: CashflowPeriod =
     rawPeriod === 'annual' ? 'annual' : 'monthly';
 
-  const result = await loadCashflowPageData({ year, month });
+  const rawTab = Array.isArray(resolvedParams.tab)
+    ? resolvedParams.tab[0]
+    : resolvedParams.tab;
+  const initialTab = rawTab === 'riwayat' ? 'riwayat' : 'budget';
+
+  const [result, txResult] = await Promise.all([
+    loadCashflowPageData({ year, month }),
+    loadTransactionsPageData(),
+  ]);
 
   if (result.status === 'unauthenticated') {
     redirect('/login?next=/cashflow');
@@ -45,6 +54,13 @@ export default async function CashflowPage({
   }
 
   const { data } = result;
+  const transactionsData =
+    txResult.status === 'ready'
+      ? {
+          wallets: txResult.data.wallets,
+          transactions: txResult.data.transactions,
+        }
+      : { wallets: [], transactions: [] };
 
   const rawFrom = Array.isArray(resolvedParams.from)
     ? resolvedParams.from[0]
@@ -66,6 +82,8 @@ export default async function CashflowPage({
       monthlyEstimateRange={data.monthlyEstimateRange}
       previousMonthEntries={data.previousMonthEntries}
       historicalNamesByCategory={data.historicalNamesByCategory}
+      initialTab={initialTab}
+      transactionsData={transactionsData}
     />
   );
 }

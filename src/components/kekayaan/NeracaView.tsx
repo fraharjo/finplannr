@@ -639,15 +639,15 @@ export function NeracaView({
 
   return (
     <AppShell
-      title="Kekayaan"
+      title="Dompet & Aset"
       subtitle={householdName}
       headerAction={
         <button
           type="button"
           onClick={() => setIsAddWalletOpen(true)}
-          className="inline-flex min-h-[44px] items-center rounded-[var(--radius-control)] bg-accent px-3 text-xs font-semibold text-white transition-colors hover:bg-[#1E3A8A]"
+          className="inline-flex min-h-[44px] items-center rounded-[var(--radius-control)] bg-accent px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[#2938A3]"
         >
-          + Dompet
+          + Tambah
         </button>
       }
     >

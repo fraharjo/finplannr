@@ -313,7 +313,7 @@ describe('NeracaView', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: '+ Dompet' }));
+    fireEvent.click(screen.getByRole('button', { name: '+ Tambah' }));
     fireEvent.click(screen.getByRole('button', { name: 'E-Wallet' }));
     fireEvent.change(screen.getByLabelText('Nama dompet'), {
       target: { value: 'GoPay' },

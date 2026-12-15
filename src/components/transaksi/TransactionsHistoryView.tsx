@@ -18,6 +18,7 @@ interface TransactionsHistoryViewProps {
   householdName: string;
   wallets: WalletDTO[];
   transactions: TransactionHistoryItem[];
+  embedded?: boolean;
 }
 
 const KIND_FILTERS: ReadonlyArray<{ id: 'all' | TransactionKind; label: string }> = [
@@ -84,6 +85,7 @@ export function TransactionsHistoryView({
   householdName,
   wallets,
   transactions: initialTransactions,
+  embedded = false,
 }: TransactionsHistoryViewProps) {
   const [transactions, setTransactions] =
     useState<TransactionHistoryItem[]>(initialTransactions);
@@ -198,20 +200,8 @@ export function TransactionsHistoryView({
     return { income, expense };
   }, [filtered]);
 
-  return (
-    <AppShell
-      title="Riwayat Transaksi"
-      subtitle={householdName}
-      headerAction={
-        <Link
-          href="/transaksi/baru"
-          className="inline-flex min-h-[44px] items-center rounded-full bg-accent px-4 text-xs font-semibold text-white transition-colors hover:bg-[#1E338C]"
-        >
-          + Catat Baru
-        </Link>
-      }
-    >
-      <div className="space-y-4">
+  const content = (
+    <div className="space-y-4">
         {feedback && (
           <div
             role="status"
@@ -481,6 +471,26 @@ export function TransactionsHistoryView({
           </section>
         )}
       </div>
+  );
+
+  if (embedded) {
+    return content;
+  }
+
+  return (
+    <AppShell
+      title="Riwayat Transaksi"
+      subtitle={householdName}
+      headerAction={
+        <Link
+          href="/transaksi/baru"
+          className="inline-flex min-h-[44px] items-center rounded-full bg-accent px-4 text-xs font-semibold text-white transition-colors hover:bg-[#1E338C]"
+        >
+          + Catat Baru
+        </Link>
+      }
+    >
+      {content}
     </AppShell>
   );
 }
