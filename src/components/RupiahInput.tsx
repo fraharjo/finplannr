@@ -1,7 +1,16 @@
 'use client';
 
-import { type ChangeEvent, type InputHTMLAttributes, useId } from 'react';
-import { formatRupiah, parseRupiahInput } from '@/lib/format/rupiah';
+import {
+  type ChangeEvent,
+  type InputHTMLAttributes,
+  type KeyboardEvent,
+  useId,
+} from 'react';
+import {
+  formatRupiah,
+  MAX_RUPIAH_AMOUNT,
+  parseRupiahInput,
+} from '@/lib/format/rupiah';
 
 export interface RupiahInputProps
   extends Omit<
@@ -12,6 +21,8 @@ export interface RupiahInputProps
   value: number;
   /** Called with the parsed non-negative integer Rupiah amount. */
   onChange: (value: number) => void;
+  /** Maximum allowed Rupiah amount (defaults to 999.999.999.999.999). */
+  maxAmount?: number;
   label?: string;
   helperText?: string;
   error?: string;
@@ -27,6 +38,7 @@ export interface RupiahInputProps
 export function RupiahInput({
   value,
   onChange,
+  maxAmount = MAX_RUPIAH_AMOUNT,
   label,
   helperText,
   error,
@@ -37,6 +49,7 @@ export function RupiahInput({
   id,
   placeholder = '0',
   disabled,
+  onKeyDown,
   ...inputProps
 }: RupiahInputProps) {
   const generatedId = useId();
@@ -50,8 +63,17 @@ export function RupiahInput({
       .filter(Boolean)
       .join(' ') || undefined;
 
+  function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    onKeyDown?.(event);
+    if (event.defaultPrevented) return;
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.key.length === 1 && !/^\d$/.test(event.key)) {
+      event.preventDefault();
+    }
+  }
+
   function handleChange(event: ChangeEvent<HTMLInputElement>) {
-    const parsed = parseRupiahInput(event.target.value);
+    const parsed = parseRupiahInput(event.target.value, maxAmount);
     onChange(parsed);
   }
 
@@ -96,6 +118,7 @@ export function RupiahInput({
           value={displayValue}
           placeholder={placeholder}
           disabled={disabled}
+          onKeyDown={handleKeyDown}
           onChange={handleChange}
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy}

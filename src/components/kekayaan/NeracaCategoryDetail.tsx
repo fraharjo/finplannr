@@ -232,6 +232,7 @@ export function NeracaCategoryDetail({
         <input
           id="neraca-pos-search"
           type="search"
+          maxLength={60}
           value={searchQuery}
           onFocus={() => setSearchFocused(true)}
           onChange={(e) => {

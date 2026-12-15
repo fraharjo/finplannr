@@ -158,6 +158,7 @@ export function QuickChatBar() {
       <form onSubmit={handleSubmit} className="mt-2.5 flex gap-2">
         <input
           type="text"
+          maxLength={160}
           value={text}
           onChange={(e) => {
             setText(e.target.value);

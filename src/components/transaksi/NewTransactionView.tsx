@@ -495,12 +495,20 @@ export function NewTransactionView({
       title="Catat Transaksi"
       subtitle={householdName}
       headerAction={
-        <Link
-          href="/kekayaan"
-          className="inline-flex min-h-[44px] items-center rounded-[var(--radius-control)] border border-border bg-canvas px-3 text-xs font-semibold text-text-primary transition-colors hover:border-accent/40 hover:text-accent"
-        >
-          Neraca
-        </Link>
+        <div className="flex items-center gap-2">
+          <Link
+            href="/cashflow?tab=riwayat"
+            className="inline-flex min-h-[44px] items-center rounded-[var(--radius-control)] border border-border bg-canvas px-3 text-xs font-semibold text-text-secondary transition-colors hover:border-accent/40 hover:text-accent"
+          >
+            ← Kembali
+          </Link>
+          <Link
+            href="/kekayaan"
+            className="inline-flex min-h-[44px] items-center rounded-[var(--radius-control)] border border-border bg-canvas px-3 text-xs font-semibold text-text-primary transition-colors hover:border-accent/40 hover:text-accent"
+          >
+            Neraca
+          </Link>
+        </div>
       }
     >
       <div className="space-y-4">
@@ -580,6 +588,7 @@ export function NewTransactionView({
                   <input
                     id="quick-add-chat"
                     type="text"
+                    maxLength={160}
                     value={quickAddText}
                     onChange={(e) => setQuickAddText(e.target.value)}
                     onKeyDown={(e) => {

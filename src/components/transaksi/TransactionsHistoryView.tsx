@@ -274,6 +274,7 @@ export function TransactionsHistoryView({
               <input
                 id="tx-search"
                 type="search"
+                maxLength={80}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Cari catatan, pos, atau dompet..."

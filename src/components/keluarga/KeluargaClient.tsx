@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useRouter } from 'next/navigation';
 import { AppShell } from '@/components/AppShell';
@@ -268,14 +269,22 @@ export function KeluargaClient({
       title="Akun & Profil"
       subtitle={`${householdName} · Mode patungan & pengaturan`}
       headerAction={
-        <form action={signOutAction}>
-          <button
-            type="submit"
-            className="inline-flex min-h-[44px] items-center rounded-[var(--radius-control)] border border-border bg-canvas px-3 text-xs font-semibold text-text-secondary transition-colors hover:border-status-danger/40 hover:text-status-danger"
+        <div className="flex items-center gap-2">
+          <Link
+            href="/"
+            className="inline-flex min-h-[44px] items-center rounded-[var(--radius-control)] border border-border bg-canvas px-3 text-xs font-semibold text-text-secondary transition-colors hover:border-accent/40 hover:text-accent"
           >
-            Keluar
-          </button>
-        </form>
+            ← Kembali
+          </Link>
+          <form action={signOutAction}>
+            <button
+              type="submit"
+              className="inline-flex min-h-[44px] items-center rounded-[var(--radius-control)] border border-border bg-canvas px-3 text-xs font-semibold text-text-secondary transition-colors hover:border-status-danger/40 hover:text-status-danger"
+            >
+              Keluar
+            </button>
+          </form>
+        </div>
       }
     >
       <div className="space-y-4">
@@ -658,6 +667,7 @@ export function KeluargaClient({
                   <input
                     id="confirm-delete-input"
                     type="text"
+                    maxLength={20}
                     value={deleteConfirmText}
                     onChange={(event) => setDeleteConfirmText(event.target.value)}
                     placeholder="HAPUS"

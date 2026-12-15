@@ -81,4 +81,31 @@ describe('RupiahInput', () => {
     expect(input.getAttribute('aria-invalid')).toBe('true');
     expect(input.getAttribute('aria-describedby')).toBe(alert.id);
   });
+
+  it('blocks minus and alphabet keys and clamps excessive digits', () => {
+    const handleChange = vi.fn();
+    render(
+      <RupiahInput
+        id="nominal-guard"
+        label="Nominal Guard"
+        value={0}
+        onChange={handleChange}
+      />,
+    );
+
+    const input = screen.getByLabelText('Nominal Guard') as HTMLInputElement;
+    const minusBlocked = !fireEvent.keyDown(input, { key: '-' });
+    const letterBlocked = !fireEvent.keyDown(input, { key: 'a' });
+    const digitAllowed = fireEvent.keyDown(input, { key: '5' });
+
+    expect(minusBlocked).toBe(true);
+    expect(letterBlocked).toBe(true);
+    expect(digitAllowed).toBe(true);
+
+    fireEvent.change(input, { target: { value: '-5000abc' } });
+    expect(handleChange).toHaveBeenLastCalledWith(5000);
+
+    fireEvent.change(input, { target: { value: '99999999999999999999' } });
+    expect(handleChange).toHaveBeenLastCalledWith(999_999_999_999_999);
+  });
 });

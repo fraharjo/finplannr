@@ -402,6 +402,7 @@ export function CashflowCategoryDetail({
         <input
           id="cashflow-pos-search"
           type="search"
+          maxLength={60}
           value={searchQuery}
           onFocus={() => setSearchFocused(true)}
           onChange={(e) => {

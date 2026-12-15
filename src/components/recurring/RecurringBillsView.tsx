@@ -346,20 +346,31 @@ export function RecurringBillsView({
               </label>
               <input
                 id="bill-due-day"
-                type="number"
-                min={1}
-                max={31}
+                type="text"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                maxLength={2}
                 required
                 value={form.dueDay}
-                onChange={(e) =>
+                onKeyDown={(e) => {
+                  if (
+                    !e.ctrlKey &&
+                    !e.metaKey &&
+                    !e.altKey &&
+                    e.key.length === 1 &&
+                    !/^\d$/.test(e.key)
+                  ) {
+                    e.preventDefault();
+                  }
+                }}
+                onChange={(e) => {
+                  const digits = e.target.value.replace(/\D/g, '');
+                  const parsed = digits ? Number.parseInt(digits, 10) : 1;
                   setForm((prev) => ({
                     ...prev,
-                    dueDay: Math.max(
-                      1,
-                      Math.min(31, Number.parseInt(e.target.value || '1', 10)),
-                    ),
-                  }))
-                }
+                    dueDay: Math.max(1, Math.min(31, parsed)),
+                  }));
+                }}
                 className="min-h-[44px] w-full rounded-[var(--radius-control)] border border-border bg-canvas px-3 text-sm text-text-primary focus:border-accent focus:outline-none"
               />
             </div>
@@ -413,19 +424,35 @@ export function RecurringBillsView({
                   </label>
                   <input
                     id="bill-total-tenor"
-                    type="number"
-                    min={1}
-                    max={600}
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    maxLength={3}
                     value={form.totalInstallments}
-                    onChange={(e) =>
+                    onKeyDown={(e) => {
+                      if (
+                        !e.ctrlKey &&
+                        !e.metaKey &&
+                        !e.altKey &&
+                        e.key.length === 1 &&
+                        !/^\d$/.test(e.key)
+                      ) {
+                        e.preventDefault();
+                      }
+                    }}
+                    onChange={(e) => {
+                      const digits = e.target.value.replace(/\D/g, '');
+                      const parsed = digits ? Number.parseInt(digits, 10) : 1;
+                      const clampedTotal = Math.max(1, Math.min(600, parsed));
                       setForm((prev) => ({
                         ...prev,
-                        totalInstallments: Math.max(
-                          1,
-                          Number.parseInt(e.target.value || '1', 10),
+                        totalInstallments: clampedTotal,
+                        paidInstallments: Math.min(
+                          prev.paidInstallments,
+                          clampedTotal,
                         ),
-                      }))
-                    }
+                      }));
+                    }}
                     className="min-h-[40px] w-full rounded-[var(--radius-control)] border border-border bg-surface px-3 text-sm text-text-primary"
                   />
                 </div>
@@ -438,19 +465,33 @@ export function RecurringBillsView({
                   </label>
                   <input
                     id="bill-paid-tenor"
-                    type="number"
-                    min={0}
-                    max={form.totalInstallments}
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    maxLength={3}
                     value={form.paidInstallments}
-                    onChange={(e) =>
+                    onKeyDown={(e) => {
+                      if (
+                        !e.ctrlKey &&
+                        !e.metaKey &&
+                        !e.altKey &&
+                        e.key.length === 1 &&
+                        !/^\d$/.test(e.key)
+                      ) {
+                        e.preventDefault();
+                      }
+                    }}
+                    onChange={(e) => {
+                      const digits = e.target.value.replace(/\D/g, '');
+                      const parsed = digits ? Number.parseInt(digits, 10) : 0;
                       setForm((prev) => ({
                         ...prev,
                         paidInstallments: Math.max(
                           0,
-                          Number.parseInt(e.target.value || '0', 10),
+                          Math.min(prev.totalInstallments, parsed),
                         ),
-                      }))
-                    }
+                      }));
+                    }}
                     className="min-h-[40px] w-full rounded-[var(--radius-control)] border border-border bg-surface px-3 text-sm text-text-primary"
                   />
                 </div>

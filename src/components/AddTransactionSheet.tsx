@@ -411,6 +411,7 @@ export function AddTransactionSheet({
               <input
                 id="modal-quick-chat"
                 type="text"
+                maxLength={160}
                 value={chatText}
                 onChange={(e) => setChatText(e.target.value)}
                 placeholder="Contoh: beli kopi 35rb pakai GoPay"
@@ -510,6 +511,7 @@ export function AddTransactionSheet({
               <input
                 id="modal-manual-note"
                 type="text"
+                maxLength={120}
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
                 placeholder="Contoh: Beli makan siang"
