@@ -10,19 +10,27 @@ interface BerandaHeroAndScoreProps {
   periodLabel: string;
   cashflow: ResumeCashflowSummary;
   checkUp: CheckUpResult;
+  actualTotalExpenses?: number;
+  actualTotalIncome?: number;
 }
 
 export function BerandaHeroAndScore({
   periodLabel,
   cashflow,
   checkUp,
+  actualTotalExpenses = 0,
+  actualTotalIncome = 0,
 }: BerandaHeroAndScoreProps) {
   const [hideNumbers, setHideNumbers] = useState(false);
   const [showRatios, setShowRatios] = useState(false);
 
   const mask = (formatted: string) => (hideNumbers ? 'Rp •••••••' : formatted);
 
-  const isNegative = cashflow.remainingCashflow < 0;
+  const displayIncome = Math.max(cashflow.totalIncome, actualTotalIncome);
+  const displayExpenses = actualTotalExpenses;
+  const displaySavings = cashflow.totalSavings;
+  const displayRemaining = displayIncome - displaySavings - displayExpenses;
+  const isNegative = displayRemaining < 0;
   const scorePct =
     checkUp.scoreDenominator > 0
       ? Math.round((checkUp.scoreNumerator / checkUp.scoreDenominator) * 100)
@@ -86,8 +94,8 @@ export function BerandaHeroAndScore({
           >
             {mask(
               isNegative
-                ? formatSignedRupiah(cashflow.remainingCashflow)
-                : `Rp ${formatRupiah(cashflow.remainingCashflow)}`,
+                ? formatSignedRupiah(displayRemaining)
+                : `Rp ${formatRupiah(displayRemaining)}`,
             )}
           </p>
         </div>
@@ -96,19 +104,24 @@ export function BerandaHeroAndScore({
           <div>
             <p className="text-[11px] text-white/70">Pemasukan</p>
             <p className="mt-0.5 font-bold text-emerald-300 tabular-nums">
-              {mask(`Rp ${formatRupiah(cashflow.totalIncome)}`)}
+              {mask(`Rp ${formatRupiah(displayIncome)}`)}
             </p>
           </div>
           <div>
             <p className="text-[11px] text-white/70">Pengeluaran</p>
             <p className="mt-0.5 font-bold text-rose-200 tabular-nums">
-              {mask(`Rp ${formatRupiah(cashflow.monthlyExpenseExclSavings)}`)}
+              {mask(`Rp ${formatRupiah(displayExpenses)}`)}
             </p>
+            {cashflow.monthlyExpenseExclSavings > 0 && (
+              <p className="mt-0.5 text-[10px] text-white/55 tabular-nums">
+                dari budget {mask(`Rp ${formatRupiah(cashflow.monthlyExpenseExclSavings)}`)}
+              </p>
+            )}
           </div>
           <div>
             <p className="text-[11px] text-white/70">Tabungan</p>
             <p className="mt-0.5 font-bold text-sky-200 tabular-nums">
-              {mask(`Rp ${formatRupiah(cashflow.totalSavings)}`)}
+              {mask(`Rp ${formatRupiah(displaySavings)}`)}
             </p>
           </div>
         </div>

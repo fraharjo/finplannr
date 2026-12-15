@@ -46,6 +46,7 @@ export interface CashflowViewProps {
   initialMonthlyEntries: CashflowEntryDTO[];
   initialAnnualEntries: CashflowEntryDTO[];
   actualMonthlyExpenseTotal?: number;
+  actualExpenseByCategory?: Record<string, number>;
   fromCheckUp?: boolean;
   monthlyEstimateRange?: OnboardingMetadata['monthlyEstimateRange'];
   previousMonthEntries?: CashflowEntryDTO[];
@@ -128,6 +129,7 @@ export function CashflowView({
   initialMonthlyEntries,
   initialAnnualEntries,
   actualMonthlyExpenseTotal = 0,
+  actualExpenseByCategory = {},
   fromCheckUp = false,
   monthlyEstimateRange = null,
   previousMonthEntries = [],
@@ -999,12 +1001,27 @@ export function CashflowView({
                 .filter((cat) => !cat.isHidden)
                 .map((cat) => {
                   const catEntries = entriesByCategory.get(cat.id) ?? [];
-                  const catTotal = categoryTotals.get(cat.id) ?? 0;
-                  const denom = Math.max(1, summary.totalIncome || summary.totalOutflow || catTotal);
-                  const pct =
-                    catTotal > 0
-                      ? Math.min(100, Math.round((catTotal / denom) * 100))
-                      : 0;
+                  const planned = categoryTotals.get(cat.id) ?? 0;
+                  const isIncomeCat = cat.resumeBucket === 'income';
+                  const spent = isIncomeCat
+                    ? 0
+                    : (actualExpenseByCategory[cat.id] ?? 0);
+                  const remaining = planned - spent;
+                  const isOver = !isIncomeCat && spent > planned;
+                  const pct = isIncomeCat
+                    ? planned > 0
+                      ? 100
+                      : 0
+                    : planned > 0
+                      ? Math.min(100, Math.round((spent / planned) * 100))
+                      : spent > 0
+                        ? 100
+                        : 0;
+                  const barTone = isOver
+                    ? 'bg-status-danger'
+                    : pct >= 85
+                      ? 'bg-status-warn'
+                      : 'bg-accent';
                   const emojiMap: Record<string, string> = {
                     income: '💰',
                     household: '🏠',
@@ -1036,27 +1053,44 @@ export function CashflowView({
                               {cat.groupLabel}
                             </h2>
                             <p className="mt-0.5 text-xs text-text-secondary tabular-nums">
-                              Rencana Rp {formatRupiah(catTotal)} •{' '}
-                              {catEntries.length} pos
+                              {isIncomeCat
+                                ? `Rencana Rp ${formatRupiah(planned)} • ${catEntries.length} pos`
+                                : `Terpakai Rp ${formatRupiah(spent)} dari Rp ${formatRupiah(planned)}`}
                             </p>
                           </div>
                         </div>
 
                         <div className="shrink-0 text-right tabular-nums">
-                          <p className="font-display text-sm font-extrabold text-text-primary">
-                            Rp {formatRupiah(catTotal)}
+                          <p
+                            className={[
+                              'font-display text-sm font-extrabold',
+                              isOver
+                                ? 'text-status-danger'
+                                : 'text-text-primary',
+                            ].join(' ')}
+                          >
+                            Rp {formatRupiah(isIncomeCat ? planned : Math.abs(remaining))}
                           </p>
-                          <p className="mt-0.5 text-[11px] text-text-secondary">
-                            {cat.resumeBucket === 'income'
+                          <p
+                            className={[
+                              'mt-0.5 text-[11px]',
+                              isOver
+                                ? 'font-semibold text-status-danger'
+                                : 'text-text-secondary',
+                            ].join(' ')}
+                          >
+                            {isIncomeCat
                               ? 'Pemasukan'
-                              : 'Budget'}
+                              : isOver
+                                ? 'Melebihi budget'
+                                : 'Sisa'}
                           </p>
                         </div>
                       </div>
 
                       <div className="mt-3.5 h-2 w-full overflow-hidden rounded-full bg-slate-100">
                         <div
-                          className="h-full rounded-full bg-accent transition-all"
+                          className={`h-full rounded-full transition-all ${barTone}`}
                           style={{ width: `${pct}%` }}
                         />
                       </div>

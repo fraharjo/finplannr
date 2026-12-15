@@ -78,6 +78,7 @@ export default async function CashflowPage({
       initialMonthlyEntries={data.monthlyEntries}
       initialAnnualEntries={data.annualEntries}
       actualMonthlyExpenseTotal={data.actualMonthlyExpenseTotal}
+      actualExpenseByCategory={data.actualExpenseByCategory}
       fromCheckUp={rawFrom === 'checkup'}
       monthlyEstimateRange={data.monthlyEstimateRange}
       previousMonthEntries={data.previousMonthEntries}

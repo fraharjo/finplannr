@@ -84,6 +84,8 @@ export interface DashboardData {
   realization: {
     hasLinkedExpenses: boolean;
     totalActual: number;
+    actualTotalExpenses: number;
+    actualTotalIncome: number;
     totalPlannedForTracked: number;
     totalPlannedOutflow: number;
     items: ExpenseRealizationItem[];
@@ -281,13 +283,16 @@ export async function loadDashboardData(params?: {
     currentSnapshotId
       ? supabase
           .from('transactions')
-          .select('entry_id, amount')
+          .select('kind, entry_id, amount')
           .eq('household_id', householdId)
           .eq('snapshot_id', currentSnapshotId)
-          .eq('kind', 'expense')
-          .not('entry_id', 'is', null)
+          .in('kind', ['income', 'expense'])
       : Promise.resolve({
-          data: [] as Array<{ entry_id: string | null; amount: number | string }>,
+          data: [] as Array<{
+            kind: 'income' | 'expense';
+            entry_id: string | null;
+            amount: number | string;
+          }>,
           error: null,
         }),
     prevSnapshot?.id
@@ -405,20 +410,26 @@ export async function loadDashboardData(params?: {
   const canCopyPreviousMonth =
     isActiveMonth && !hasFilledMonthlyCashflow && prevHasCopyableData;
 
-  // Build realization breakdown for linked expense transactions in current snapshot
+  // Build realization breakdown for all income/expense transactions in current snapshot
   const actualByEntryId = new Map<string, number>();
+  let actualTotalExpenses = 0;
+  let actualTotalIncome = 0;
   for (const row of linkedExpenseRows ?? []) {
-    if (!row.entry_id) {
-      continue;
-    }
     const amt = toInt(row.amount);
     if (amt <= 0) {
       continue;
     }
-    actualByEntryId.set(
-      row.entry_id,
-      (actualByEntryId.get(row.entry_id) ?? 0) + amt,
-    );
+    if (row.kind === 'income') {
+      actualTotalIncome += amt;
+      continue;
+    }
+    actualTotalExpenses += amt;
+    if (row.entry_id) {
+      actualByEntryId.set(
+        row.entry_id,
+        (actualByEntryId.get(row.entry_id) ?? 0) + amt,
+      );
+    }
   }
 
   const entryById = new Map(currentEntries.map((e) => [e.id, e]));
@@ -537,6 +548,8 @@ export async function loadDashboardData(params?: {
       realization: {
         hasLinkedExpenses: realizationItems.length > 0,
         totalActual,
+        actualTotalExpenses,
+        actualTotalIncome,
         totalPlannedForTracked,
         totalPlannedOutflow: resume.cashflow.totalOutflow,
         items: realizationItems,

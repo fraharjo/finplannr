@@ -26,6 +26,7 @@ export interface CashflowPageData {
   year: number;
   month: number;
   actualMonthlyExpenseTotal: number;
+  actualExpenseByCategory: Record<string, number>;
   categories: CashflowCategoryDTO[];
   monthlyEntries: CashflowEntryDTO[];
   annualEntries: CashflowEntryDTO[];
@@ -186,7 +187,7 @@ export async function loadCashflowPageData(params: {
       .order('created_at', { ascending: true }),
     supabase
       .from('transactions')
-      .select('amount')
+      .select('amount, entry_id')
       .eq('household_id', householdId)
       .eq('snapshot_id', snapshotId)
       .eq('kind', 'expense'),
@@ -333,6 +334,24 @@ export async function loadCashflowPageData(params: {
     (household as { onboarding_meta?: unknown } | null)?.onboarding_meta,
   );
 
+  const entryCategoryById = new Map(
+    monthlyRows.map((row) => [row.id, row.category_id]),
+  );
+  const actualExpenseByCategory: Record<string, number> = {};
+  for (const tx of (expenseTxRows ?? []) as Array<{
+    amount: number | string;
+    entry_id?: string | null;
+  }>) {
+    if (!tx.entry_id) continue;
+    const catId = entryCategoryById.get(tx.entry_id);
+    if (!catId) continue;
+    const amt = Number(tx.amount ?? 0);
+    if (amt > 0) {
+      actualExpenseByCategory[catId] =
+        (actualExpenseByCategory[catId] ?? 0) + amt;
+    }
+  }
+
   return {
     status: 'ready',
     data: {
@@ -343,6 +362,7 @@ export async function loadCashflowPageData(params: {
       year: params.year,
       month: params.month,
       actualMonthlyExpenseTotal,
+      actualExpenseByCategory,
       categories: categoryRows.map(mapCategoryRow),
       monthlyEntries: monthlyRows.map(mapEntryRow),
       annualEntries: annualRows.map(mapEntryRow),

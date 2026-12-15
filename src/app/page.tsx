@@ -146,6 +146,8 @@ export default async function BerandaPage() {
           periodLabel={periodLabel}
           cashflow={data.resume.cashflow}
           checkUp={data.checkUp}
+          actualTotalExpenses={data.realization.actualTotalExpenses}
+          actualTotalIncome={data.realization.actualTotalIncome}
         />
 
         {/* Transaksi Terakhir */}
