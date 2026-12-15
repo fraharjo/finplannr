@@ -139,6 +139,7 @@ export function CashflowView({
   const [activeMainTab, setActiveMainTab] = useState<'budget' | 'riwayat'>(
     initialTab,
   );
+  const [showFullCashflow, setShowFullCashflow] = useState(false);
   const [isNavigating, startTransition] = useTransition();
   const [isApplyingTemplate, setIsApplyingTemplate] = useState(false);
   const [dismissedTemplate, setDismissedTemplate] = useState(false);
@@ -925,36 +926,62 @@ export function CashflowView({
     >
       <div className="space-y-4">
         {transactionsData && (
-          <div
-            role="tablist"
-            aria-label="Sub-menu Budget dan Transaksi"
-            className="inline-flex rounded-xl border border-border bg-surface p-1 shadow-xs"
-          >
-            {(
-              [
-                { id: 'budget', label: 'Budget Bulanan' },
-                { id: 'riwayat', label: 'Riwayat Transaksi' },
-              ] as const
-            ).map((t) => {
-              const active = activeMainTab === t.id;
-              return (
-                <button
-                  key={t.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => setActiveMainTab(t.id)}
-                  className={[
-                    'min-h-[38px] rounded-lg px-4 text-xs font-semibold transition-colors',
-                    active
-                      ? 'bg-accent text-white shadow-xs'
-                      : 'text-text-secondary hover:text-text-primary',
-                  ].join(' ')}
-                >
-                  {t.label}
-                </button>
-              );
-            })}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div
+              role="tablist"
+              aria-label="Sub-menu Budget dan Transaksi"
+              className="inline-flex rounded-xl border border-border bg-surface p-1 shadow-xs"
+            >
+              {(
+                [
+                  { id: 'budget', label: 'Budget Bulanan' },
+                  { id: 'riwayat', label: 'Riwayat Transaksi' },
+                ] as const
+              ).map((t) => {
+                const active = activeMainTab === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setActiveMainTab(t.id)}
+                    className={[
+                      'min-h-[38px] rounded-lg px-4 text-xs font-semibold transition-colors',
+                      active
+                        ? 'bg-accent text-white shadow-xs'
+                        : 'text-text-secondary hover:text-text-primary',
+                    ].join(' ')}
+                  >
+                    {t.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="inline-flex items-center gap-1 rounded-xl border border-border bg-surface px-1.5 py-1 shadow-xs">
+              <button
+                type="button"
+                onClick={() => handleStepMonth(-1)}
+                disabled={isNavigating}
+                aria-label="Bulan sebelumnya"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-text-secondary transition-colors hover:bg-canvas hover:text-text-primary disabled:opacity-40"
+              >
+                ‹
+              </button>
+              <span className="min-w-[116px] text-center text-xs font-bold text-text-primary">
+                {formatIndonesianMonthYear(year, month)}
+              </span>
+              <button
+                type="button"
+                onClick={() => handleStepMonth(1)}
+                disabled={isNavigating}
+                aria-label="Bulan berikutnya"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-text-secondary transition-colors hover:bg-canvas hover:text-text-primary disabled:opacity-40"
+              >
+                ›
+              </button>
+            </div>
           </div>
         )}
 
@@ -965,8 +992,106 @@ export function CashflowView({
             wallets={transactionsData.wallets}
             transactions={transactionsData.transactions}
           />
+        ) : transactionsData && !selectedCategoryId && !showFullCashflow ? (
+          <div className="space-y-3">
+            <div className="divide-y divide-border/80 overflow-hidden rounded-2xl border border-border/80 bg-surface shadow-xs">
+              {periodCategories
+                .filter((cat) => !cat.isHidden)
+                .map((cat) => {
+                  const catEntries = entriesByCategory.get(cat.id) ?? [];
+                  const catTotal = categoryTotals.get(cat.id) ?? 0;
+                  const denom = Math.max(1, summary.totalIncome || summary.totalOutflow || catTotal);
+                  const pct =
+                    catTotal > 0
+                      ? Math.min(100, Math.round((catTotal / denom) * 100))
+                      : 0;
+                  const emojiMap: Record<string, string> = {
+                    income: '💰',
+                    household: '🏠',
+                    lifestyle: '☕',
+                    savings: '📈',
+                    debt_installment: '⚡',
+                    insurance: '🛡️',
+                    social: '🤝',
+                  };
+                  const emoji = emojiMap[cat.resumeBucket] ?? '📌';
+
+                  return (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => setSelectedCategoryId(cat.id)}
+                      className="block w-full p-5 text-left transition-colors hover:bg-canvas/50"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex min-w-0 items-center gap-3">
+                          <span
+                            aria-hidden="true"
+                            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-canvas text-lg"
+                          >
+                            {emoji}
+                          </span>
+                          <div className="min-w-0">
+                            <h2 className="truncate font-display text-sm font-bold text-text-primary">
+                              {cat.groupLabel}
+                            </h2>
+                            <p className="mt-0.5 text-xs text-text-secondary tabular-nums">
+                              Rencana Rp {formatRupiah(catTotal)} •{' '}
+                              {catEntries.length} pos
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="shrink-0 text-right tabular-nums">
+                          <p className="font-display text-sm font-extrabold text-text-primary">
+                            Rp {formatRupiah(catTotal)}
+                          </p>
+                          <p className="mt-0.5 text-[11px] text-text-secondary">
+                            {cat.resumeBucket === 'income'
+                              ? 'Pemasukan'
+                              : 'Budget'}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="mt-3.5 h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                        <div
+                          className="h-full rounded-full bg-accent transition-all"
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                    </button>
+                  );
+                })}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+              <p className="text-xs text-text-secondary">
+                Tip: Klik kategori mana saja di atas untuk melihat pos atau
+                mengubah budget.
+              </p>
+              <button
+                type="button"
+                onClick={() => setShowFullCashflow(true)}
+                className="text-xs font-semibold text-accent hover:underline"
+              >
+                Lihat ringkasan &amp; tahunan ↓
+              </button>
+            </div>
+          </div>
         ) : (
           <>
+        {transactionsData && showFullCashflow && !selectedCategoryId && (
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={() => setShowFullCashflow(false)}
+              className="text-xs font-semibold text-accent hover:underline"
+            >
+              Kembali ke tampilan ringkas ↑
+            </button>
+          </div>
+        )}
         {fromCheckUp && (
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-card)] border border-accent/30 bg-[#EFF6FF] px-3.5 py-2.5 text-xs">
             <span className="font-semibold text-accent">
