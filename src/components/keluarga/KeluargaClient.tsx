@@ -265,8 +265,8 @@ export function KeluargaClient({
 
   return (
     <AppShell
-      title="Keluarga & Pengaturan"
-      subtitle={householdName}
+      title="Akun & Profil"
+      subtitle={`${householdName} · Mode patungan & pengaturan`}
       headerAction={
         <form action={signOutAction}>
           <button

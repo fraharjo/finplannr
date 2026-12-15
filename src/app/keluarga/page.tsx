@@ -11,7 +11,7 @@ import { createClient } from '@/lib/supabase/server';
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: 'Kelola Keluarga | FinPlannr',
+  title: 'Akun & Profil | FinPlannr',
 };
 
 export default async function KeluargaPage() {

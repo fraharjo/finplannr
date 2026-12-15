@@ -1,16 +1,17 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
-import { AppShell } from '@/components/AppShell';
-import { GoalsView } from '@/components/goals/GoalsView';
+import { TargetAndRecurringView } from '@/components/goals/TargetAndRecurringView';
 import { getJakartaYearMonth } from '@/lib/actions/entries-rules';
 import { listGoals } from '@/lib/actions/goals';
+import { listRecurringBills } from '@/lib/actions/recurring';
 import { loadDashboardData } from '@/lib/finance/dashboard-loader';
 import { toRatioInput } from '@/lib/finance/resume';
+import { loadTransactionsPageData } from '@/lib/finance/transactions-loader';
 
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: 'Tujuan Keuangan | FinPlannr',
+  title: 'Target & Rutin | FinPlannr',
 };
 
 interface GoalsPageProps {
@@ -19,13 +20,15 @@ interface GoalsPageProps {
 
 export default async function GoalsPage({ searchParams }: GoalsPageProps) {
   const resolved = await searchParams;
-  const preset =
-    typeof resolved.preset === 'string' ? resolved.preset : null;
+  const preset = typeof resolved.preset === 'string' ? resolved.preset : null;
+  const initialTab = resolved.tab === 'rutin' ? 'rutin' : 'target';
 
   const { year, month } = getJakartaYearMonth();
-  const [dashboard, goalsState] = await Promise.all([
+  const [dashboard, goalsState, recurringState, txPage] = await Promise.all([
     loadDashboardData({ year, month }),
     listGoals(),
+    listRecurringBills(),
+    loadTransactionsPageData(),
   ]);
 
   if (dashboard.status === 'unauthenticated') {
@@ -38,19 +41,20 @@ export default async function GoalsPage({ searchParams }: GoalsPageProps) {
   const { neraca } = dashboard.data.resume;
   const ratioInput = toRatioInput(dashboard.data.resume);
   const suggestedEmergencyFundTarget = ratioInput.monthlyExpensesExclSavings * 6;
+  const wallets = txPage.status === 'ready' ? txPage.data.wallets : [];
 
   return (
-    <AppShell
-      title="Tujuan Keuangan"
-      subtitle={`${dashboard.data.householdName} · Target tabungan & estimasi bulanan`}
-    >
-      <GoalsView
-        initialGoals={goalsState.goals}
-        migrationPending={goalsState.migrationPending}
-        suggestedEmergencyFundTarget={suggestedEmergencyFundTarget}
-        currentLiquidAssets={neraca.assetLiquid}
-        initialPreset={preset}
-      />
-    </AppShell>
+    <TargetAndRecurringView
+      householdName={dashboard.data.householdName}
+      initialTab={initialTab}
+      initialGoals={goalsState.goals}
+      goalsMigrationPending={goalsState.migrationPending}
+      suggestedEmergencyFundTarget={suggestedEmergencyFundTarget}
+      currentLiquidAssets={neraca.assetLiquid}
+      initialPreset={preset}
+      initialBills={recurringState.bills}
+      recurringMigrationPending={recurringState.migrationPending}
+      wallets={wallets}
+    />
   );
 }
