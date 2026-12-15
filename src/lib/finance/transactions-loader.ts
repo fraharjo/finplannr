@@ -26,6 +26,7 @@ export interface TransactionHistoryItem {
   walletId: string | null;
   walletName: string | null;
   targetWalletName: string | null;
+  entryId: string | null;
   entryName: string | null;
   scope: OwnershipScope;
 }
@@ -181,6 +182,7 @@ export async function loadTransactionsPageData(): Promise<
     targetWalletName: tx.target_wallet_id
       ? (walletNameById.get(tx.target_wallet_id) ?? null)
       : null,
+    entryId: tx.entry_id ?? null,
     entryName: tx.entry_id ? (entryNameById.get(tx.entry_id) ?? null) : null,
     scope: tx.scope === 'personal' ? 'personal' : 'shared',
   }));

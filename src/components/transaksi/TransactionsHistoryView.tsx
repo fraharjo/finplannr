@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useMemo, useState, useTransition } from 'react';
 import { AppShell } from '@/components/AppShell';
 import { RupiahInput } from '@/components/RupiahInput';
@@ -12,12 +13,18 @@ import {
 import type { TransactionKind } from '@/lib/actions/transactions-rules';
 import type { WalletDTO } from '@/lib/actions/wallets-rules';
 import type { TransactionHistoryItem } from '@/lib/finance/transactions-loader';
+import type {
+  CashflowCategoryDTO,
+  CashflowEntryDTO,
+} from '@/lib/actions/entries-rules';
 import { formatRupiah } from '@/lib/format/rupiah';
 
 interface TransactionsHistoryViewProps {
   householdName: string;
   wallets: WalletDTO[];
   transactions: TransactionHistoryItem[];
+  cashflowCategories?: CashflowCategoryDTO[];
+  cashflowEntries?: CashflowEntryDTO[];
   embedded?: boolean;
 }
 
@@ -85,8 +92,11 @@ export function TransactionsHistoryView({
   householdName,
   wallets,
   transactions: initialTransactions,
+  cashflowCategories = [],
+  cashflowEntries = [],
   embedded = false,
 }: TransactionsHistoryViewProps) {
+  const router = useRouter();
   const [transactions, setTransactions] =
     useState<TransactionHistoryItem[]>(initialTransactions);
   const [query, setQuery] = useState('');
@@ -98,6 +108,7 @@ export function TransactionsHistoryView({
   const [editAmount, setEditAmount] = useState<number>(0);
   const [editNote, setEditNote] = useState<string>('');
   const [editDate, setEditDate] = useState<string>('');
+  const [editEntryId, setEditEntryId] = useState<string>('');
   const [savingEdit, setSavingEdit] = useState(false);
   const [feedback, setFeedback] = useState<{
     type: 'success' | 'error';
@@ -112,19 +123,25 @@ export function TransactionsHistoryView({
     setEditAmount(tx.amount);
     setEditNote(tx.merchantOrNote ?? '');
     setEditDate(tx.txDate);
+    setEditEntryId(tx.entryId ?? '');
   }
 
-  function handleSaveEdit(txId: string) {
+  function handleSaveEdit(tx: TransactionHistoryItem) {
     if (isPending || savingEdit) return;
     setFeedback(null);
     setSavingEdit(true);
 
+    const supportsEntryEdit =
+      (tx.kind === 'expense' || tx.kind === 'income') &&
+      cashflowEntries.length > 0;
+
     startTransition(async () => {
       const res = await updateTransaction({
-        transactionId: txId,
+        transactionId: tx.id,
         amount: editAmount,
         merchantOrNote: editNote,
         txDate: editDate,
+        ...(supportsEntryEdit ? { entryId: editEntryId || null } : {}),
       });
       setSavingEdit(false);
       if (!res.ok) {
@@ -133,12 +150,18 @@ export function TransactionsHistoryView({
       }
       setTransactions((prev) =>
         prev.map((item) =>
-          item.id === txId
+          item.id === tx.id
             ? {
                 ...item,
                 amount: res.amount,
                 merchantOrNote: res.merchantOrNote,
                 txDate: res.txDate,
+                ...(res.entryId !== undefined
+                  ? {
+                      entryId: res.entryId,
+                      entryName: res.entryName ?? null,
+                    }
+                  : {}),
               }
             : item,
         ),
@@ -148,6 +171,7 @@ export function TransactionsHistoryView({
         type: 'success',
         message: 'Transaksi diperbarui dan saldo dompet disesuaikan.',
       });
+      router.refresh();
     });
   }
 
@@ -337,9 +361,23 @@ export function TransactionsHistoryView({
               }
 
               if (editingTxId === tx.id) {
+                const canEditPos =
+                  (tx.kind === 'expense' || tx.kind === 'income') &&
+                  cashflowEntries.length > 0;
+                const filteredCategories = cashflowCategories.filter((cat) =>
+                  tx.kind === 'income'
+                    ? cat.resumeBucket === 'income'
+                    : cat.resumeBucket !== 'income',
+                );
+
                 return (
                   <div key={tx.id} className="space-y-3 bg-canvas/70 px-4 py-3.5">
-                    <div className="grid gap-2.5 sm:grid-cols-3">
+                    <div
+                      className={[
+                        'grid gap-2.5',
+                        canEditPos ? 'sm:grid-cols-2 lg:grid-cols-4' : 'sm:grid-cols-3',
+                      ].join(' ')}
+                    >
                       <RupiahInput
                         label="Nominal"
                         value={editAmount}
@@ -357,6 +395,35 @@ export function TransactionsHistoryView({
                           className="min-h-[44px] w-full rounded-[var(--radius-control)] border border-border bg-surface px-3 text-sm text-text-primary"
                         />
                       </div>
+                      {canEditPos && (
+                        <div>
+                          <label className="mb-1 block text-xs font-medium text-text-secondary">
+                            Pos Budget
+                          </label>
+                          <select
+                            value={editEntryId}
+                            onChange={(e) => setEditEntryId(e.target.value)}
+                            className="min-h-[44px] w-full rounded-[var(--radius-control)] border border-border bg-surface px-3 text-sm text-text-primary"
+                          >
+                            <option value="">Tanpa pos budget</option>
+                            {filteredCategories.map((cat) => {
+                              const catEntries = cashflowEntries.filter(
+                                (entry) => entry.categoryId === cat.id,
+                              );
+                              if (catEntries.length === 0) return null;
+                              return (
+                                <optgroup key={cat.id} label={cat.groupLabel}>
+                                  {catEntries.map((entry) => (
+                                    <option key={entry.id} value={entry.id}>
+                                      {entry.name}
+                                    </option>
+                                  ))}
+                                </optgroup>
+                              );
+                            })}
+                          </select>
+                        </div>
+                      )}
                       <div>
                         <label className="mb-1 block text-xs font-medium text-text-secondary">
                           Tanggal
@@ -381,7 +448,7 @@ export function TransactionsHistoryView({
                       <button
                         type="button"
                         disabled={isPending || savingEdit}
-                        onClick={() => handleSaveEdit(tx.id)}
+                        onClick={() => handleSaveEdit(tx)}
                         className="rounded-full bg-accent px-4 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
                       >
                         {savingEdit ? 'Menyimpan...' : 'Simpan'}

@@ -993,6 +993,8 @@ export function CashflowView({
             householdName={householdName}
             wallets={transactionsData.wallets}
             transactions={transactionsData.transactions}
+            cashflowCategories={categories}
+            cashflowEntries={monthlyEntries}
           />
         ) : transactionsData && !selectedCategoryId && !showFullCashflow ? (
           <div className="space-y-3">

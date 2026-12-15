@@ -1159,12 +1159,15 @@ export async function updateTransaction(input: {
   amount: number;
   merchantOrNote?: string | null;
   txDate?: string;
+  entryId?: string | null;
 }): Promise<
   | {
       ok: true;
       amount: number;
       merchantOrNote: string | null;
       txDate: string;
+      entryId?: string | null;
+      entryName?: string | null;
     }
   | { ok: false; error: string }
 > {
@@ -1181,7 +1184,36 @@ export async function updateTransaction(input: {
   if ('error' in context) {
     return { ok: false, error: context.error };
   }
-  const { supabase } = context;
+  const { supabase, householdId } = context;
+
+  let nextEntryId: string | null | undefined;
+  let nextEntryName: string | null | undefined;
+  if (input.entryId !== undefined) {
+    if (!input.entryId) {
+      nextEntryId = null;
+      nextEntryName = null;
+    } else {
+      if (!isValidUuid(input.entryId)) {
+        return { ok: false, error: 'Pos budget tidak valid.' };
+      }
+      const { data: entryRow, error: entryError } = await supabase
+        .from('entries')
+        .select('id, name')
+        .eq('id', input.entryId)
+        .eq('household_id', householdId)
+        .eq('is_deleted', false)
+        .maybeSingle();
+
+      if (entryError || !entryRow) {
+        return {
+          ok: false,
+          error: 'Pos budget tidak ditemukan atau sudah dihapus.',
+        };
+      }
+      nextEntryId = entryRow.id as string;
+      nextEntryName = entryRow.name as string;
+    }
+  }
 
   const nextNote =
     input.merchantOrNote !== undefined
@@ -1209,6 +1241,21 @@ export async function updateTransaction(input: {
     };
   }
 
+  if (nextEntryId !== undefined) {
+    const { error: entryUpdateError } = await supabase
+      .from('transactions')
+      .update({ entry_id: nextEntryId })
+      .eq('id', input.transactionId)
+      .eq('household_id', householdId);
+
+    if (entryUpdateError) {
+      return {
+        ok: false,
+        error: `Nominal tersimpan, tetapi gagal memperbarui pos budget: ${entryUpdateError.message}`,
+      };
+    }
+  }
+
   revalidateFinancePaths();
   revalidatePath('/transaksi');
   return {
@@ -1216,6 +1263,9 @@ export async function updateTransaction(input: {
     amount: nextAmount,
     merchantOrNote: nextNote,
     txDate: nextDate,
+    ...(nextEntryId !== undefined
+      ? { entryId: nextEntryId, entryName: nextEntryName ?? null }
+      : {}),
   };
 }
 
