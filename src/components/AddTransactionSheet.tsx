@@ -187,6 +187,11 @@ export function AddTransactionSheet({
       );
 
       if (!res.ok) {
+        if (res.wallet) {
+          setWallets((prev) =>
+            prev.map((w) => (w.id === res.wallet!.id ? res.wallet! : w)),
+          );
+        }
         setErrorMessage(res.error ?? 'Gagal mencatat transaksi.');
         return;
       }

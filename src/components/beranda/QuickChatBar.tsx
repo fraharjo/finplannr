@@ -113,6 +113,11 @@ export function QuickChatBar() {
       );
 
       if (!res.ok) {
+        if (res.wallet) {
+          setWallets((prev) =>
+            prev.map((w) => (w.id === res.wallet!.id ? res.wallet! : w)),
+          );
+        }
         setFeedback({
           type: 'error',
           message: res.error ?? 'Gagal mencatat transaksi.',
@@ -120,6 +125,11 @@ export function QuickChatBar() {
         return;
       }
 
+      if (res.wallet) {
+        setWallets((prev) =>
+          prev.map((w) => (w.id === res.wallet!.id ? res.wallet! : w)),
+        );
+      }
       setText('');
       setFeedback({
         type: 'success',
