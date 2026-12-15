@@ -25,8 +25,18 @@ Apply the SQL migrations in order against your Supabase Postgres database (via `
 1. `supabase/migrations/0001_init_finplannr.sql` (schema, RLS policies, default category seeding, and household/invite RPCs)
 2. `supabase/migrations/0002_household_leave_and_delete.sql` (owner self-delete guard, `leave_household()`, and `delete_my_account()` RPCs)
 3. `supabase/migrations/0003_entries_active_unique_and_idempotent_seed.sql` (partial unique indexes on active entries and idempotent default seeding)
+4. `supabase/migrations/0004_grant_table_privileges.sql` (explicit `authenticated`/`anon` grants for SQL Editor runs)
+5. `supabase/migrations/0005_onboarding_profile.sql` (workspace `mode`, `onboarding_meta`, and guided onboarding RPCs)
+6. `supabase/migrations/0006_solo_seed_entries.sql` (solo-mode default cashflow entries without spouse items)
+7. `supabase/migrations/0007_cashflow_v2_one_time_and_defaults.sql` (one-time cashflow flag and updated defaults)
+8. `supabase/migrations/0008_lean_categories_and_split_anak_hewan.sql` (lean default categories and split children/pets groups)
+9. `supabase/migrations/0009_financial_goals.sql` (`financial_goals` table and household RLS)
+10. `supabase/migrations/0010_ownership_scope_and_recurring.sql` (`wallets`/`transactions` ownership scope columns and `recurring_bills` table)
+11. `supabase/migrations/0011_wallet_visibility_and_rls.sql` (`record_recurring_bill_payment` and `undo_recurring_bill_payment` atomic RPCs)
+12. `supabase/migrations/0012_three_tier_wallet_privacy.sql` (3-tier wallet privacy `shared`/`balance_only`/`personal` with household-scoped RLS)
+13. `supabase/migrations/0013_harden_wallet_rls_and_atomic_rpcs.sql` (tightened `transactions` INSERT/UPDATE RLS, transfer visibility, wallet ownership checks inside RPCs, and atomic `delete_wallet_transaction`/`update_wallet_transaction` RPCs)
 
-Example with `psql`:
+Example with `psql` (run `0001` through `0013` in order):
 
 ```bash
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/0001_init_finplannr.sql

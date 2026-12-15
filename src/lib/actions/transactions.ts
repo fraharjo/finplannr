@@ -10,7 +10,6 @@ import {
   ENTRY_COLUMNS,
   fetchWalletById,
   getCallerContext,
-  isMissingScopeColumnError,
   mapEntryRow,
   toInt,
   updateWalletBalanceWithVersion,
@@ -379,7 +378,7 @@ async function insertTransactionRow(
     created_by: payload.createdBy,
   };
 
-  const insertRes =
+  const { data, error } =
     payload.scope === 'personal'
       ? await supabase
           .from('transactions')
@@ -391,19 +390,6 @@ async function insertTransactionRow(
           .select('*')
           .single()
       : await supabase.from('transactions').insert(baseRow).select('*').single();
-
-  let data = insertRes.data;
-  let error = insertRes.error;
-
-  if (error && isMissingScopeColumnError(error)) {
-    const fallback = await supabase
-      .from('transactions')
-      .insert(baseRow)
-      .select('*')
-      .single();
-    data = fallback.data;
-    error = fallback.error;
-  }
 
   if (error || !data) {
     return null;
@@ -1124,8 +1110,8 @@ export async function adjustWalletBalance(
 }
 
 /**
- * Deletes an income, expense, or transfer transaction and reverses its wallet balance impact.
- * Deletes the transaction row first so concurrent delete calls cannot double-refund a wallet.
+ * Deletes an income, expense, or transfer transaction and reverses its wallet balance impact
+ * inside a single atomic DB transaction (`delete_wallet_transaction` RPC).
  */
 export async function deleteTransaction(
   transactionId: string,
@@ -1138,86 +1124,20 @@ export async function deleteTransaction(
   if ('error' in context) {
     return { ok: false, error: context.error };
   }
-  const { supabase, householdId } = context;
+  const { supabase } = context;
 
-  const { data: txRow, error: fetchError } = await supabase
-    .from('transactions')
-    .select('id, kind, amount, admin_fee, wallet_id, target_wallet_id')
-    .eq('id', transactionId)
-    .eq('household_id', householdId)
-    .maybeSingle();
+  const { error } = await supabase.rpc('delete_wallet_transaction', {
+    p_transaction_id: transactionId,
+  });
 
-  if (fetchError || !txRow) {
+  if (error) {
+    const isMissingRpc = error.code === '42883' || error.code === 'PGRST202';
     return {
       ok: false,
-      error: fetchError
-        ? 'Gagal membaca transaksi.'
-        : 'Transaksi tidak ditemukan atau sudah dihapus.',
+      error: isMissingRpc
+        ? 'Fungsi hapus transaksi belum aktif. Jalankan migrasi 0013_harden_wallet_rls_and_atomic_rpcs.sql di Supabase.'
+        : error.message,
     };
-  }
-
-  const kind = txRow.kind as TransactionKind;
-  if (kind !== 'income' && kind !== 'expense' && kind !== 'transfer') {
-    return {
-      ok: false,
-      error: 'Jenis transaksi ini tidak dapat dihapus langsung dari riwayat.',
-    };
-  }
-
-  const { data: deleted, error: deleteError } = await supabase
-    .from('transactions')
-    .delete()
-    .eq('id', transactionId)
-    .eq('household_id', householdId)
-    .select('id')
-    .maybeSingle();
-
-  if (deleteError || !deleted) {
-    return {
-      ok: false,
-      error: 'Gagal menghapus transaksi. Mungkin sudah dihapus sebelumnya.',
-    };
-  }
-
-  const amount = toInt(txRow.amount as number | string);
-  const adminFee = toInt((txRow.admin_fee as number | string | null) ?? 0);
-  const walletId = (txRow.wallet_id as string | null) ?? null;
-  const targetWalletId = (txRow.target_wallet_id as string | null) ?? null;
-
-  if (walletId) {
-    const wallet = await fetchWalletById(supabase, walletId, householdId);
-    if (wallet) {
-      let nextBalance = wallet.balance;
-      if (kind === 'income') {
-        nextBalance = Math.max(0, wallet.balance - amount);
-      } else if (kind === 'expense') {
-        nextBalance = wallet.balance + amount;
-      } else if (kind === 'transfer') {
-        nextBalance = wallet.balance + amount + adminFee;
-      }
-      await updateWalletBalanceWithVersion(supabase, {
-        walletId: wallet.id,
-        householdId,
-        nextBalance,
-        expectedVersion: wallet.version,
-      });
-    }
-  }
-
-  if (kind === 'transfer' && targetWalletId) {
-    const targetWallet = await fetchWalletById(
-      supabase,
-      targetWalletId,
-      householdId,
-    );
-    if (targetWallet) {
-      await updateWalletBalanceWithVersion(supabase, {
-        walletId: targetWallet.id,
-        householdId,
-        nextBalance: Math.max(0, targetWallet.balance - amount),
-        expectedVersion: targetWallet.version,
-      });
-    }
   }
 
   revalidateFinancePaths();
@@ -1226,7 +1146,8 @@ export async function deleteTransaction(
 }
 
 /**
- * Updates an income or expense transaction's amount, note, or date and adjusts its wallet balance by the delta.
+ * Updates an income or expense transaction's amount, note, or date and adjusts its wallet balance
+ * inside a single atomic DB transaction (`update_wallet_transaction` RPC).
  */
 export async function updateTransaction(input: {
   transactionId: string;
@@ -1255,83 +1176,32 @@ export async function updateTransaction(input: {
   if ('error' in context) {
     return { ok: false, error: context.error };
   }
-  const { supabase, householdId } = context;
+  const { supabase } = context;
 
-  const { data: txRow, error: fetchError } = await supabase
-    .from('transactions')
-    .select('id, kind, amount, wallet_id, merchant_or_note, tx_date')
-    .eq('id', input.transactionId)
-    .eq('household_id', householdId)
-    .maybeSingle();
-
-  if (fetchError || !txRow) {
-    return {
-      ok: false,
-      error: fetchError
-        ? 'Gagal membaca transaksi.'
-        : 'Transaksi tidak ditemukan.',
-    };
-  }
-
-  const kind = txRow.kind as TransactionKind;
-  if (kind !== 'income' && kind !== 'expense') {
-    return {
-      ok: false,
-      error: 'Hanya transaksi pemasukan atau pengeluaran yang dapat diedit.',
-    };
-  }
-
-  const oldAmount = toInt(txRow.amount as number | string);
-  const walletId = (txRow.wallet_id as string | null) ?? null;
   const nextNote =
     input.merchantOrNote !== undefined
       ? cleanOptionalNote(input.merchantOrNote)
-      : ((txRow.merchant_or_note as string | null) ?? null);
+      : null;
   const nextDate =
     input.txDate && parseYearMonthFromDate(input.txDate)
       ? input.txDate
-      : (txRow.tx_date as string);
+      : getJakartaDateString();
 
-  const delta = nextAmount - oldAmount;
+  const { error } = await supabase.rpc('update_wallet_transaction', {
+    p_transaction_id: input.transactionId,
+    p_amount: nextAmount,
+    p_note: nextNote,
+    p_tx_date: nextDate,
+  });
 
-  if (delta !== 0 && walletId) {
-    const wallet = await fetchWalletById(supabase, walletId, householdId);
-    if (wallet) {
-      const nextBalance =
-        kind === 'income' ? wallet.balance + delta : wallet.balance - delta;
-      if (nextBalance < 0) {
-        return {
-          ok: false,
-          error: 'Saldo dompet tidak mencukupi untuk nominal baru ini.',
-        };
-      }
-      const walletRes = await updateWalletBalanceWithVersion(supabase, {
-        walletId: wallet.id,
-        householdId,
-        nextBalance,
-        expectedVersion: wallet.version,
-      });
-      if (!walletRes.ok) {
-        return {
-          ok: false,
-          error: 'Gagal menyesuaikan saldo dompet. Silakan coba lagi.',
-        };
-      }
-    }
-  }
-
-  const { error: updateError } = await supabase
-    .from('transactions')
-    .update({
-      amount: nextAmount,
-      merchant_or_note: nextNote,
-      tx_date: nextDate,
-    })
-    .eq('id', input.transactionId)
-    .eq('household_id', householdId);
-
-  if (updateError) {
-    return { ok: false, error: 'Gagal memperbarui transaksi.' };
+  if (error) {
+    const isMissingRpc = error.code === '42883' || error.code === 'PGRST202';
+    return {
+      ok: false,
+      error: isMissingRpc
+        ? 'Fungsi edit transaksi belum aktif. Jalankan migrasi 0013_harden_wallet_rls_and_atomic_rpcs.sql di Supabase.'
+        : error.message,
+    };
   }
 
   revalidateFinancePaths();

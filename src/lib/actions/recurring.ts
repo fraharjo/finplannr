@@ -9,7 +9,6 @@ import {
   type RecurringBillDTO,
 } from './recurring-rules';
 import { getCallerContext, toInt } from './server-context';
-import { recordTransaction } from './transactions';
 import { getJakartaDateString } from './transactions-rules';
 
 interface RawRecurringRow {
@@ -165,7 +164,6 @@ export async function recordRecurringBillPayment(
       ? overrideWalletId
       : null;
 
-  // Prefer single-transaction atomic DB RPC from 0011_wallet_visibility_and_rls.sql
   const { data: rpcBill, error: rpcError } = await ctx.supabase.rpc(
     'record_recurring_bill_payment',
     {
@@ -176,134 +174,25 @@ export async function recordRecurringBillPayment(
     },
   );
 
-  if (!rpcError && rpcBill) {
-    revalidatePath('/rutin');
-    revalidatePath('/transaksi');
-    revalidatePath('/');
-    return { ok: true, bill: mapRecurringRow(rpcBill as RawRecurringRow) };
-  }
-
-  const isMissingRpc =
-    rpcError &&
-    (rpcError.code === '42883' ||
-      rpcError.code === 'PGRST202' ||
-      rpcError.message?.toLowerCase().includes('record_recurring_bill_payment'));
-
-  if (rpcError && !isMissingRpc) {
-    return { ok: false, message: rpcError.message };
-  }
-
-  const { data: existing, error: fetchError } = await ctx.supabase
-    .from('recurring_bills')
-    .select(RECURRING_COLUMNS)
-    .eq('id', billId)
-    .eq('household_id', ctx.householdId)
-    .maybeSingle();
-
-  if (fetchError || !existing) {
+  if (rpcError) {
+    const isMissingRpc =
+      rpcError.code === '42883' || rpcError.code === 'PGRST202';
     return {
       ok: false,
-      message: fetchError
-        ? `Gagal membaca tagihan: ${fetchError.message}`
-        : 'Tagihan tidak ditemukan.',
+      message: isMissingRpc
+        ? 'Fungsi Catat 1-Klik belum aktif. Jalankan migrasi 0013_harden_wallet_rls_and_atomic_rpcs.sql di Supabase.'
+        : rpcError.message,
     };
   }
 
-  const bill = existing as RawRecurringRow;
-
-  if (
-    bill.total_installments !== null &&
-    bill.paid_installments >= bill.total_installments
-  ) {
-    return { ok: false, message: 'Cicilan ini sudah lunas seluruh tenornya.' };
-  }
-
-  if (bill.last_paid_period === periodKey) {
-    return {
-      ok: false,
-      message: 'Tagihan ini sudah dicatat lunas untuk bulan ini.',
-    };
-  }
-
-  const nextPaidInstallments =
-    bill.total_installments !== null
-      ? Math.min(bill.total_installments, bill.paid_installments + 1)
-      : bill.paid_installments + 1;
-
-  // Atomically claim this period BEFORE mutating wallet balance to prevent double-charge on rapid/parallel clicks
-  const { data: claimed, error: claimError } = await ctx.supabase
-    .from('recurring_bills')
-    .update({
-      last_paid_period: periodKey,
-      paid_installments: nextPaidInstallments,
-    })
-    .eq('id', billId)
-    .eq('household_id', ctx.householdId)
-    .or(`last_paid_period.is.null,last_paid_period.neq.${periodKey}`)
-    .select(RECURRING_COLUMNS)
-    .maybeSingle();
-
-  if (claimError) {
-    return {
-      ok: false,
-      message: `Gagal memperbarui status tagihan: ${claimError.message}`,
-    };
-  }
-
-  if (!claimed) {
-    return {
-      ok: false,
-      message: 'Tagihan ini sudah dicatat lunas untuk bulan ini.',
-    };
-  }
-
-  const effectiveWalletId =
-    overrideWalletId && isValidUuid(overrideWalletId)
-      ? overrideWalletId
-      : bill.wallet_id;
-
-  if (effectiveWalletId) {
-    const txRes = await recordTransaction(
-      bill.kind === 'income'
-        ? {
-            kind: 'income',
-            walletId: effectiveWalletId,
-            amount: toInt(bill.amount),
-            entryId: bill.entry_id,
-            merchantOrNote: bill.title,
-          }
-        : {
-            kind: 'expense',
-            paymentMethod: 'debit',
-            walletId: effectiveWalletId,
-            amount: toInt(bill.amount),
-            entryId: bill.entry_id,
-            merchantOrNote: bill.title,
-          },
-    );
-
-    if (!txRes.ok) {
-      // Roll back the claimed period if wallet recording failed
-      await ctx.supabase
-        .from('recurring_bills')
-        .update({
-          last_paid_period: bill.last_paid_period,
-          paid_installments: bill.paid_installments,
-        })
-        .eq('id', billId)
-        .eq('household_id', ctx.householdId);
-
-      return {
-        ok: false,
-        message: txRes.error ?? 'Gagal mencatat transaksi ke dompet.',
-      };
-    }
+  if (!rpcBill) {
+    return { ok: false, message: 'Gagal mencatat pembayaran tagihan.' };
   }
 
   revalidatePath('/rutin');
   revalidatePath('/transaksi');
   revalidatePath('/');
-  return { ok: true, bill: mapRecurringRow(claimed as RawRecurringRow) };
+  return { ok: true, bill: mapRecurringRow(rpcBill as RawRecurringRow) };
 }
 
 /**
@@ -335,13 +224,11 @@ export async function undoRecurringBillPayment(
 
   if (rpcError) {
     const isMissingRpc =
-      rpcError.code === '42883' ||
-      rpcError.code === 'PGRST202' ||
-      rpcError.message?.toLowerCase().includes('undo_recurring_bill_payment');
+      rpcError.code === '42883' || rpcError.code === 'PGRST202';
     return {
       ok: false,
       message: isMissingRpc
-        ? 'Fitur Undo memerlukan migrasi 0011_wallet_visibility_and_rls.sql di Supabase.'
+        ? 'Fitur Undo belum aktif. Jalankan migrasi 0013_harden_wallet_rls_and_atomic_rpcs.sql di Supabase.'
         : rpcError.message,
     };
   }

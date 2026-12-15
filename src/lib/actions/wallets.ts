@@ -4,7 +4,6 @@ import { revalidatePath } from 'next/cache';
 import { isValidUuid } from './entries-rules';
 import {
   getCallerContext,
-  isMissingScopeColumnError,
   mapWalletRow,
   WALLET_COLUMNS,
   type RawWalletRow,
@@ -95,7 +94,7 @@ export async function createWallet(
       ? input.scope
       : 'shared';
 
-  let { data: inserted, error: insertError } = await supabase
+  const { data: inserted, error: insertError } = await supabase
     .from('wallets')
     .insert({
       household_id: householdId,
@@ -108,22 +107,6 @@ export async function createWallet(
     })
     .select(`${WALLET_COLUMNS}, scope, owner_user_id`)
     .single();
-
-  if (insertError && isMissingScopeColumnError(insertError)) {
-    const fallback = await supabase
-      .from('wallets')
-      .insert({
-        household_id: householdId,
-        name: cleanedName,
-        type: input.type,
-        balance: initialBalance,
-        version: 1,
-      })
-      .select(WALLET_COLUMNS)
-      .single();
-    inserted = fallback.data as typeof inserted;
-    insertError = fallback.error;
-  }
 
   if (insertError || !inserted) {
     return { ok: false, error: 'Gagal menambahkan dompet baru.' };
