@@ -16,7 +16,10 @@ const LEFT_TABS: NavTab[] = [
   {
     href: '/',
     label: 'Beranda',
-    isActive: (pathname) => pathname === '/' || pathname.startsWith('/resume'),
+    isActive: (pathname) =>
+      pathname === '/' ||
+      pathname.startsWith('/resume') ||
+      pathname.startsWith('/check-up'),
     icon: (active) => (
       <svg
         aria-hidden="true"
@@ -34,8 +37,9 @@ const LEFT_TABS: NavTab[] = [
   },
   {
     href: '/cashflow',
-    label: 'Cashflow',
-    isActive: (pathname) => pathname.startsWith('/cashflow'),
+    label: 'Budget',
+    isActive: (pathname) =>
+      pathname.startsWith('/cashflow') || pathname.startsWith('/transaksi'),
     icon: (active) => (
       <svg
         aria-hidden="true"
@@ -59,7 +63,7 @@ const LEFT_TABS: NavTab[] = [
 const RIGHT_TABS: NavTab[] = [
   {
     href: '/kekayaan',
-    label: 'Kekayaan',
+    label: 'Dompet',
     isActive: (pathname) => pathname.startsWith('/kekayaan'),
     icon: (active) => (
       <svg
@@ -78,9 +82,10 @@ const RIGHT_TABS: NavTab[] = [
     ),
   },
   {
-    href: '/check-up',
-    label: 'Check Up',
-    isActive: (pathname) => pathname.startsWith('/check-up'),
+    href: '/goals',
+    label: 'Target',
+    isActive: (pathname) =>
+      pathname.startsWith('/goals') || pathname.startsWith('/rutin'),
     icon: (active) => (
       <svg
         aria-hidden="true"
@@ -92,7 +97,9 @@ const RIGHT_TABS: NavTab[] = [
         strokeLinecap="round"
         strokeLinejoin="round"
       >
-        <path d="M3 10.5h3.2l1.8-4.5 3.5 8 2-3.5H17" />
+        <circle cx="10" cy="10" r="6.5" />
+        <circle cx="10" cy="10" r="3" />
+        <circle cx="10" cy="10" r="0.8" fill="currentColor" />
       </svg>
     ),
   },
@@ -192,7 +199,7 @@ export function BottomNav() {
               aria-label="Catat transaksi baru"
               aria-expanded={isSheetOpen}
               aria-haspopup="dialog"
-              className="inline-flex h-11 w-11 items-center justify-center rounded-[var(--radius-control)] bg-accent text-white transition-colors hover:bg-[#1E3A8A] active:bg-[#172554]"
+              className="inline-flex h-12 w-12 -mt-4 items-center justify-center rounded-2xl bg-accent text-white shadow-lg shadow-accent/25 transition-colors hover:bg-[#2938A3] active:bg-[#141E54]"
             >
               <svg
                 aria-hidden="true"

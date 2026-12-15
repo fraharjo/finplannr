@@ -1,18 +1,18 @@
 @import "tailwindcss";
 
 :root {
-  --color-canvas: #F3F4FB;
+  --color-canvas: #F5F7FB;
   --color-surface: #FFFFFF;
-  --color-border: #E4E6F2;
-  --color-text-primary: #16205A;
-  --color-text-secondary: #5A6183;
-  --color-accent: #263DA8;
-  --color-navy: #16205A;
+  --color-border: #E2E8F0;
+  --color-text-primary: #0F172A;
+  --color-text-secondary: #64748B;
+  --color-accent: #1D2B7A;
+  --color-navy: #141E54;
   --color-mint: #7EE2B8;
-  --color-status-safe: #23704A;
+  --color-status-safe: #059669;
   --color-status-warn: #D97706;
-  --color-status-danger: #B3261E;
-  --radius-card: 18px;
+  --color-status-danger: #E11D48;
+  --radius-card: 16px;
   --radius-control: 12px;
 }
 
@@ -30,7 +30,8 @@
   --color-status-danger: var(--color-status-danger);
   --radius-card: var(--radius-card);
   --radius-control: var(--radius-control);
-  --font-sans: var(--font-plus-jakarta-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-inter), var(--font-plus-jakarta-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-plus-jakarta-sans), ui-sans-serif, system-ui, sans-serif;
 }
 
 @layer base {

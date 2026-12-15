@@ -9,42 +9,24 @@ const SIDEBAR_LINKS = [
   {
     href: '/',
     label: 'Beranda',
-    isActive: (p: string) => p === '/' || p.startsWith('/resume'),
+    isActive: (p: string) =>
+      p === '/' || p.startsWith('/resume') || p.startsWith('/check-up'),
   },
   {
     href: '/cashflow',
-    label: 'Cashflow',
-    isActive: (p: string) => p.startsWith('/cashflow'),
+    label: 'Budget & Transaksi',
+    isActive: (p: string) =>
+      p.startsWith('/cashflow') || p.startsWith('/transaksi'),
   },
   {
     href: '/kekayaan',
-    label: 'Kekayaan',
+    label: 'Dompet & Aset',
     isActive: (p: string) => p.startsWith('/kekayaan'),
   },
   {
-    href: '/check-up',
-    label: 'Check Up',
-    isActive: (p: string) => p.startsWith('/check-up'),
-  },
-  {
-    href: '/transaksi',
-    label: 'Transaksi',
-    isActive: (p: string) => p === '/transaksi',
-  },
-  {
     href: '/goals',
-    label: 'Tujuan Keuangan',
-    isActive: (p: string) => p.startsWith('/goals'),
-  },
-  {
-    href: '/rutin',
-    label: 'Tagihan & Cicilan',
-    isActive: (p: string) => p.startsWith('/rutin'),
-  },
-  {
-    href: '/keluarga',
-    label: 'Keluarga & Pengaturan',
-    isActive: (p: string) => p.startsWith('/keluarga'),
+    label: 'Target & Rutin',
+    isActive: (p: string) => p.startsWith('/goals') || p.startsWith('/rutin'),
   },
 ] as const;
 
@@ -69,15 +51,15 @@ export function DesktopSidebar() {
       >
         <div className="space-y-6">
           <div className="flex items-center gap-2.5 px-2 pt-1">
-            <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[#16205A] text-sm font-extrabold text-[#7EE2B8]">
+            <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-accent font-display text-sm font-extrabold text-white">
               FP
             </span>
             <div>
-              <p className="text-base font-bold tracking-tight text-text-primary">
+              <p className="font-display text-base font-bold tracking-tight text-text-primary">
                 FinPlannr
               </p>
               <p className="text-[11px] text-text-secondary">
-                Perencana Keuangan
+                Keuangan Simpel
               </p>
             </div>
           </div>
@@ -126,9 +108,36 @@ export function DesktopSidebar() {
           </nav>
         </div>
 
-        <p className="px-2 text-[11px] text-text-secondary">
-          FinPlannr Web &amp; Mobile
-        </p>
+        <Link
+          href="/keluarga"
+          aria-current={pathname.startsWith('/keluarga') ? 'page' : undefined}
+          className={[
+            'flex items-center justify-between gap-2 rounded-[var(--radius-control)] border px-3 py-2.5 transition-colors',
+            pathname.startsWith('/keluarga')
+              ? 'border-accent/40 bg-[#EEF1FF] text-accent'
+              : 'border-border bg-canvas/70 text-text-primary hover:border-accent/30',
+          ].join(' ')}
+        >
+          <div className="min-w-0">
+            <p className="truncate text-xs font-bold">Akun &amp; Profil</p>
+            <p className="truncate text-[11px] text-text-secondary">
+              Mode &amp; Pengaturan
+            </p>
+          </div>
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 20 20"
+            fill="none"
+            className="h-4 w-4 shrink-0 text-text-secondary"
+            stroke="currentColor"
+            strokeWidth={1.75}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <circle cx="10" cy="10" r="2.5" />
+            <path d="M16.5 10a6.5 6.5 0 0 0-.1-1l1.5-1.1-1.4-2.4-1.8.6a6.4 6.4 0 0 0-1.7-1l-.3-1.8h-2.8l-.3 1.8a6.4 6.4 0 0 0-1.7 1l-1.8-.6-1.4 2.4 1.5 1.1a6.5 6.5 0 0 0 0 2l-1.5 1.1 1.4 2.4 1.8-.6a6.4 6.4 0 0 0 1.7 1l.3 1.8h2.8l.3-1.8a6.4 6.4 0 0 0 1.7-1l1.8.6 1.4-2.4-1.5-1.1c.1-.3.1-.7.1-1Z" />
+          </svg>
+        </Link>
       </aside>
 
       <AddTransactionSheet isOpen={isSheetOpen} onClose={handleCloseSheet} />

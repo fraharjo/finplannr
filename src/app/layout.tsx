@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Plus_Jakarta_Sans } from "next/font/google";
+import { Inter, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 
 const plusJakartaSans = Plus_Jakarta_Sans({
@@ -8,10 +8,16 @@ const plusJakartaSans = Plus_Jakarta_Sans({
   display: "swap",
 });
 
+const inter = Inter({
+  subsets: ["latin"],
+  variable: "--font-inter",
+  display: "swap",
+});
+
 export const metadata: Metadata = {
-  title: "FinPlannr | Perencana Keuangan Keluarga",
+  title: "FinPlannr — Perencana Keuangan Ringkas",
   description:
-    "Catat cashflow, dompet, neraca, dan pantau financial check up keluarga secara kolaboratif.",
+    "Catat pengeluaran, atur budget, pantau dompet, dan capai target tabungan dengan simpel.",
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,
@@ -33,7 +39,7 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#16205A",
+  themeColor: "#141E54",
 };
 
 export default function RootLayout({
@@ -42,7 +48,10 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="id" className={`${plusJakartaSans.variable} h-full`}>
+    <html
+      lang="id"
+      className={`${plusJakartaSans.variable} ${inter.variable} h-full`}
+    >
       <body className="min-h-full bg-canvas text-text-primary antialiased">
         {children}
       </body>

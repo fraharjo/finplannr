@@ -49,7 +49,7 @@ describe('AppShell, BottomNav & AddTransactionSheet', () => {
     );
 
     const keluargaLink = screen.getByRole('link', {
-      name: 'Keluarga dan pengaturan',
+      name: 'Akun dan profil',
     });
     expect(keluargaLink.getAttribute('href')).toBe('/keluarga');
 
@@ -57,9 +57,9 @@ describe('AppShell, BottomNav & AddTransactionSheet', () => {
       screen.getByRole('navigation', { name: 'Navigasi utama' }),
     );
     const beranda = mobileNav.getByRole('link', { name: 'Beranda' });
-    const cashflow = mobileNav.getByRole('link', { name: 'Cashflow' });
-    const kekayaan = mobileNav.getByRole('link', { name: 'Kekayaan' });
-    const checkUp = mobileNav.getByRole('link', { name: 'Check Up' });
+    const budget = mobileNav.getByRole('link', { name: 'Budget' });
+    const dompet = mobileNav.getByRole('link', { name: 'Dompet' });
+    const target = mobileNav.getByRole('link', { name: 'Target' });
     const addButton = mobileNav.getByRole('button', {
       name: 'Catat transaksi baru',
     });
@@ -69,14 +69,14 @@ describe('AppShell, BottomNav & AddTransactionSheet', () => {
     ).toBeTruthy();
 
     expect(beranda.getAttribute('href')).toBe('/');
-    expect(cashflow.getAttribute('href')).toBe('/cashflow');
-    expect(kekayaan.getAttribute('href')).toBe('/kekayaan');
-    expect(checkUp.getAttribute('href')).toBe('/check-up');
+    expect(budget.getAttribute('href')).toBe('/cashflow');
+    expect(dompet.getAttribute('href')).toBe('/kekayaan');
+    expect(target.getAttribute('href')).toBe('/goals');
     expect(addButton).toBeTruthy();
 
-    expect(cashflow.getAttribute('aria-current')).toBe('page');
-    expect(cashflow.className).toContain('text-accent');
-    expect(cashflow.className).toContain('font-bold');
+    expect(budget.getAttribute('aria-current')).toBe('page');
+    expect(budget.className).toContain('text-accent');
+    expect(budget.className).toContain('font-bold');
     expect(beranda.getAttribute('aria-current')).toBeNull();
   });
 
